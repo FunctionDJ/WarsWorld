@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const kanbeiAW1: COProperties = {
@@ -7,8 +8,8 @@ export const kanbeiAW1: COProperties = {
 		description: "Units have +20% firepower and defense, but cost 20% more to build.",
 		hooks: {
 			buildCost: (value) => value * 1.2,
-			attack: () => 120,
-			defense: () => 120,
+			attack: () => ok(120),
+			defense: () => ok(120),
 		},
 	},
 	powers: {
@@ -17,7 +18,7 @@ export const kanbeiAW1: COProperties = {
 			description: "Units gain +10% firepower.",
 			stars: 5,
 			hooks: {
-				attack: () => 130,
+				attack: () => ok(130),
 			},
 		},
 	},

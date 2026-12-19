@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const jakeAWDS: COProperties = {
@@ -6,11 +7,12 @@ export const jakeAWDS: COProperties = {
 	dayToDay: {
 		description: "Units have +10% firepower on top of plains (air units included).",
 		hooks: {
-			attack: ({ attacker }) => {
-				if (attacker.getTile().type === "plain") {
-					return 110;
-				}
-			},
+			attack: ({ attacker }) =>
+				attacker.getTile().map((tile) => {
+					if (tile.type === "plain") {
+						return 110;
+					}
+				}),
 		},
 	},
 	powers: {
@@ -20,11 +22,12 @@ export const jakeAWDS: COProperties = {
 				"Units gain +10% more firepower on top of plains, and ground indirects gain +1 range.",
 			stars: 3,
 			hooks: {
-				attack: ({ attacker }) => {
-					if (attacker.getTile().type === "plain") {
-						return 120;
-					}
-				},
+				attack: ({ attacker }) =>
+					attacker.getTile().map((tile) => {
+						if (tile.type === "plain") {
+							return 120;
+						}
+					}),
 				attackRange: (range, attacker) => {
 					if (attacker.properties.facility === "base" && attacker.isIndirect()) {
 						return range + 1;
@@ -38,11 +41,12 @@ export const jakeAWDS: COProperties = {
 				"Units gain +30% more firepower on top of plains, ground indirects gain +1 range and ground vehicles gain +2 movement.",
 			stars: 6,
 			hooks: {
-				attack: ({ attacker }) => {
-					if (attacker.getTile().type === "plain") {
-						return 140;
-					}
-				},
+				attack: ({ attacker }) =>
+					attacker.getTile().map((tile) => {
+						if (tile.type === "plain") {
+							return 140;
+						}
+					}),
 				attackRange: (range, attacker) => {
 					if (attacker.properties.facility === "base" && attacker.isIndirect()) {
 						return range + 1;
@@ -50,8 +54,10 @@ export const jakeAWDS: COProperties = {
 				},
 				movementPoints: (points, unit) => {
 					if (unit.properties.facility === "base" && !unit.isInfantryOrMech()) {
-						return points + 2;
+						return ok(points + 2);
 					}
+
+					return ok();
 				},
 			},
 		},

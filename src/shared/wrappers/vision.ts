@@ -1,3 +1,5 @@
+import { Result } from "neverthrow";
+import type { TileOutOfBoundsStateError } from "shared/match-logic/logic-errors";
 import { Position } from "shared/schemas/position";
 import { throwIfUndefined } from "shared/throw-helper";
 import type { Team } from "./team";
@@ -27,19 +29,16 @@ export class Vision {
 		for (let y = 0; y < map.height; y++) {
 			for (let x = 0; x < map.width; x++) {
 				const position = new Position([x, y]);
-				const tile = team.match.getTile(position);
+				const tile = team.match.getTile(position)._unsafeUnwrap();
 
-				if (
-					("playerSlot" in tile &&
-						team.match.getPlayerBySlot(tile.playerSlot).team.index === team.index) ||
-					tile.type === "pipeSeam"
-				) {
+				// in AWBW, pipeSeams are always visible (unless they become broken pipeSeams / plains)
+
+				if (tile.type === "pipeSeam" || team.owns(tile)) {
 					this.addOwnedProperty(position);
 				}
 			}
 		}
 
-		// add unit vision
 		for (const unit of team.getUnits()) {
 			this.addUnitVision(unit);
 		}
@@ -92,67 +91,73 @@ export class Vision {
 		this.changeVision(position, false);
 	}
 
-	private changeUnitVision(unit: Unit, addVision: boolean): void {
-		const visionRange = unit.getVisionRange();
-		const activeSonjaPower =
-			unit.player.data.coId.name === "sonja" && unit.player.data.COPowerState !== "no-power";
-		const matchMap = unit.player.match.map;
+	private changeUnitVision(
+		unit: Unit,
+		addVision: boolean,
+	): Result<void, TileOutOfBoundsStateError> {
+		return unit.getVisionRange().map((visionRange) => {
+			const activeSonjaPower =
+				unit.player.data.coId.name === "sonja" && unit.player.data.COPowerState !== "no-power";
+			const matchMap = unit.player.match.map;
 
-		for (let rowIndex = -visionRange; rowIndex <= visionRange; ++rowIndex) {
-			for (
-				let columnIndex = -(visionRange - Math.abs(rowIndex));
-				columnIndex <= visionRange - Math.abs(rowIndex);
-				++columnIndex
-			) {
-				const pos = unit.data.position.offset({ x: rowIndex, y: columnIndex });
-
-				if (matchMap.isOutOfBounds(pos)) {
-					continue;
-				}
-
-				// if not next to forest or reef and sonja power not active, skip
-
-				if (
-					(matchMap.getTile(pos).type === "forest" || matchMap.getTile(pos).type === "reef") &&
-					!activeSonjaPower &&
-					Math.abs(rowIndex) + Math.abs(columnIndex) > 1
+			for (let rowIndex = -visionRange; rowIndex <= visionRange; ++rowIndex) {
+				for (
+					let columnIndex = -(visionRange - Math.abs(rowIndex));
+					columnIndex <= visionRange - Math.abs(rowIndex);
+					++columnIndex
 				) {
-					continue;
-				}
+					const pos = unit.data.position.offset({ x: rowIndex, y: columnIndex });
 
-				this.changeVision(pos, addVision);
+					// TODO tweak lint rule
+					// eslint-disable-next-line unicorn/no-useless-undefined
+					const tile = matchMap.withTile(pos).unwrapOr(undefined);
+
+					if (tile === undefined) {
+						continue;
+					}
+
+					// if not next to forest or reef and sonja power not active, skip
+
+					if (
+						(tile.type === "forest" || tile.type === "reef") &&
+						!activeSonjaPower &&
+						Math.abs(rowIndex) + Math.abs(columnIndex) > 1
+					) {
+						continue;
+					}
+
+					this.changeVision(pos, addVision);
+				}
 			}
-		}
+		});
 	}
 
 	/**
 	 * Used for creating, unloading or moving units.
 	 */
-	addUnitVision(unit: Unit): void {
-		this.changeUnitVision(unit, true);
+	addUnitVision(unit: Unit): Result<void, TileOutOfBoundsStateError> {
+		return this.changeUnitVision(unit, true);
 	}
 
 	/**
 	 * Used for when a unit dies or a unit moves from a position.
 	 */
-	removeUnitVision(unit: Unit): void {
-		this.changeUnitVision(unit, false);
+	removeUnitVision(unit: Unit): Result<void, TileOutOfBoundsStateError> {
+		return this.changeUnitVision(unit, false);
 	}
 
 	/**
 	 * Used for vision powers (and expiring powers) and rain activation / deactivation.
 	 * Does NOT update new discovered / undiscovered positions.
 	 */
-	recalculateVision(units: readonly Unit[]): void {
+	recalculateVision(units: readonly Unit[]): Result<void[], TileOutOfBoundsStateError> {
 		this.visionArray.fill(0);
 
 		for (const property of this.ownedProperties.values()) {
 			this.changeVision(property, true);
 		}
 
-		for (const unit of units) {
-			this.addUnitVision(unit);
-		}
+		return Result.combine(units.map((unit) => this.addUnitVision(unit)));
 	}
 
 	private changeVision(position: Position, addVision: boolean): void {

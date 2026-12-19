@@ -1,5 +1,7 @@
+import { err, ok, type Result } from "neverthrow";
 import type { AttackEvent, EmittableAttackEvent } from "shared/events";
 import { getVisualHP } from "shared/get-visual-hp";
+import { invalidStateError, type InvalidStateError } from "shared/match-logic/logic-errors";
 import type { Position } from "shared/schemas/position";
 import type { MatchWrapper } from "shared/wrappers/match";
 import { canAttackWithPrimary } from "./can-attack-with-primary";
@@ -10,25 +12,26 @@ export const applyAttackEvent = (
 	match: MatchWrapper,
 	event: AttackEvent,
 	position: Position,
-): void => {
+): Result<void, InvalidStateError> => {
 	const attacker = match.getUnit(position);
 	const defender = match.getUnit(event.defenderPosition, "dont-throw");
 
 	if (defender === undefined) {
 		// pipe seam
-		const pipeTile = match.getTile(event.defenderPosition);
 
-		if (pipeTile.type !== "pipeSeam") {
-			throw new Error("Received pipe seam attack event, but no pipe seam was found");
-		}
+		return match.getTile(event.defenderPosition).andThen((pipeTile) => {
+			if (pipeTile.type !== "pipeSeam") {
+				return invalidStateError("Received pipe seam attack event, but no pipe seam was found");
+			}
 
-		if (canAttackWithPrimary(attacker, "pipe-seam")) {
-			attacker.useOneAmmo();
-		}
+			if (canAttackWithPrimary(attacker, "pipe-seam")) {
+				attacker.useOneAmmo();
+			}
 
-		// hp updates (0 means removed)
-		pipeTile.hp = event.defenderHP;
-		return;
+			// hp updates (0 means removed)
+			pipeTile.hp = event.defenderHP;
+			return ok();
+		});
 	}
 
 	// Calculate visible hp difference:
@@ -58,25 +61,22 @@ export const applyAttackEvent = (
 	}
 
 	// hp updates (+ removal if unit dies)
-	if (event.defenderHP === 0) {
-		defender.remove();
-	} else {
-		defender.setHp(event.defenderHP);
-	}
 
-	if (event.attackerHP !== undefined) {
-		if (event.attackerHP === 0) {
-			attacker.remove();
-		} else {
-			attacker.setHp(event.attackerHP);
-		}
-	}
+	return (event.defenderHP === 0 ? defender.remove() : defender.setHp(event.defenderHP)).andThen(
+		() => {
+			if (event.attackerHP !== undefined) {
+				return event.attackerHP === 0 ? attacker.remove() : attacker.setHp(event.attackerHP);
+			}
+
+			return ok();
+		},
+	);
 };
 
 export const applyEmittableAttackEvent = (
 	match: MatchWrapper,
 	event: EmittableAttackEvent,
-): void => {
+): Result<void, InvalidStateError> => {
 	if (event.attacker) {
 		// power charge
 		if (event.attacker.powerChargeGained != undefined) {
@@ -90,9 +90,17 @@ export const applyEmittableAttackEvent = (
 			// HP change
 			if (event.attacker.HP != undefined) {
 				if (event.attacker.HP === 0) {
-					attackerUnit.remove();
+					const removeResult = attackerUnit.remove();
+
+					if (removeResult.isErr()) {
+						return err(removeResult.error);
+					}
 				} else {
-					attackerUnit.setHp(event.attacker.HP);
+					const setHpResult = attackerUnit.setHp(event.attacker.HP);
+
+					if (setHpResult.isErr()) {
+						return err(setHpResult.error);
+					}
 				}
 			}
 
@@ -123,10 +131,17 @@ export const applyEmittableAttackEvent = (
 
 			if (defenderUnit === undefined) {
 				// pipe seam
-				const pipeTile = match.getTile(event.defender.position);
+
+				const pipeTileResult = match.getTile(event.defender.position);
+
+				if (pipeTileResult.isErr()) {
+					return err(pipeTileResult.error);
+				}
+
+				const pipeTile = pipeTileResult.value;
 
 				if (pipeTile.type !== "pipeSeam") {
-					throw new Error("Received pipe seam attack event, but no pipe seam was found");
+					return invalidStateError("Received pipe seam attack event, but no pipe seam was found");
 				}
 
 				if (event.defender.HP != undefined) {
@@ -137,9 +152,17 @@ export const applyEmittableAttackEvent = (
 				// HP change
 				if (event.defender.HP != undefined) {
 					if (event.defender.HP === 0) {
-						defenderUnit.remove();
+						const removeResult = defenderUnit.remove();
+
+						if (removeResult.isErr()) {
+							return err(removeResult.error);
+						}
 					} else {
-						defenderUnit.setHp(event.defender.HP);
+						const setHpResult = defenderUnit.setHp(event.defender.HP);
+
+						if (setHpResult.isErr()) {
+							return err(setHpResult.error);
+						}
 					}
 				}
 
@@ -156,4 +179,6 @@ export const applyEmittableAttackEvent = (
 			applySashaFundsDamage(attackingPlayer, event.defender.damageTakenInFunds);
 		}
 	}
+
+	return ok();
 };

@@ -1,8 +1,23 @@
 /* eslint-disable max-lines */
-import { IllegalActionError, InvalidStateError } from "shared/errors";
+import { ok, Result } from "neverthrow";
 import { getVisualHP } from "shared/get-visual-hp";
+import { hookResultOr } from "shared/match-logic/co-hooks";
 import { unitPropertiesMap } from "shared/match-logic/game-constants/unit-properties";
 import type { UnitProperties } from "shared/match-logic/game-constants/unit-properties-utilities";
+import type {
+	HooksStateError,
+	InvalidStateError,
+	NotATransportStateError,
+	TileOutOfBoundsStateError,
+	UnitCantAttackActionError,
+	WWError,
+} from "shared/match-logic/logic-errors";
+import {
+	invalidStateError,
+	notATransportStateError,
+	tileOutOfBoundsStateError,
+	unitCantAttackError,
+} from "shared/match-logic/logic-errors";
 import { clamp } from "shared/math-utilities";
 import type { Direction } from "shared/schemas/direction";
 import type { Position } from "shared/schemas/position";
@@ -55,8 +70,10 @@ export class Unit {
 		return getVisualHP(this.data.hp);
 	}
 
-	getTile(): Tile {
-		return this.player.match.getTile(this.data.position);
+	getTile(): Result<Tile, TileOutOfBoundsStateError> {
+		return this.player.match
+			.getTile(this.data.position)
+			.mapErr(() => tileOutOfBoundsStateError().error);
 	}
 
 	getNeighbouringUnits(): readonly Unit[] {
@@ -68,36 +85,49 @@ export class Unit {
 	}
 
 	// TODO checking fuel twice?
-	getMovementPoints(): number {
+	getMovementPoints(): Result<number, WWError> {
 		const { movementPoints } = this.properties;
-		const movementPointsHook = this.player.getHook("movementPoints");
-		const modifiedMovement = movementPointsHook?.(movementPoints, this) ?? movementPoints;
-		return Math.min(modifiedMovement, this.data.fuel);
+
+		const hook = this.player.getHooks()?.movementPoints;
+
+		if (hook === undefined) {
+			return ok(Math.min(movementPoints, this.data.fuel));
+		}
+
+		return hook(movementPoints, this).map((modifiedMovement) =>
+			Math.min(modifiedMovement ?? movementPoints, this.data.fuel),
+		);
 	}
 
 	/**
 	 * returns the amount of movement points which must be spent to *enter* the tile
 	 * `undefined` means impassible terrain.
 	 */
-	getMovementCost(position: Position): number | undefined {
-		const baseMovementCost = getBaseMovementCost(
-			unitPropertiesMap[this.data.type].movementType,
-			getWeatherSpecialMovement(this.player),
-			this.player.match.getTile(position).type,
-			this.player.match.rules.gameVersion ?? this.player.data.coId.version,
-		);
+	getMovementCost(position: Position): Result<number | undefined, WWError> {
+		return this.player.match.getTile(position).andThen((tile) => {
+			const baseMovementCost = getBaseMovementCost(
+				unitPropertiesMap[this.data.type].movementType,
+				getWeatherSpecialMovement(this.player),
+				tile.type,
+				this.player.match.rules.gameVersion ?? this.player.data.coId.version,
+			);
 
-		if (baseMovementCost === undefined) {
-			return;
-		}
+			if (baseMovementCost === undefined) {
+				return ok(void 0);
+			}
 
-		return this.player.getHook("movementCost")?.(baseMovementCost, this) ?? baseMovementCost;
+			return hookResultOr({
+				fallback: baseMovementCost,
+				hookResult: this.player.getHooks()?.movementCost?.(baseMovementCost, this),
+			});
+		});
 	}
 
 	getBuildCost(): number {
-		const { cost: baseCost } = this.properties;
-		const hook = this.player.getHook("buildCost");
-		return hook?.(baseCost, this.player.match) ?? baseCost;
+		return (
+			this.player.getHooks()?.buildCost?.(this.properties.cost, this.player.match) ??
+			this.properties.cost
+		);
 	}
 
 	isIndirect(): boolean {
@@ -108,26 +138,25 @@ export class Unit {
 		return this.properties.attackRange[1] > 1;
 	}
 
-	/** @throws {IllegalActionError} */
-	getAttackRange(): { minRange: number; maxRange: number } {
+	getAttackRange(): Result<{ minRange: number; maxRange: number }, UnitCantAttackActionError> {
 		const unitProperties = unitPropertiesMap[this.data.type];
 
 		if (!("attackRange" in unitProperties)) {
-			throw new IllegalActionError("Unit cannot attack");
+			return unitCantAttackError();
 		}
 
-		let maximumAttackRange =
-			unitProperties.attackRange[1] -
-			(this.player.match.getCurrentWeather() === "sandstorm" ? 1 : 0);
-
-		maximumAttackRange =
-			this.player.getHook("attackRange")?.(maximumAttackRange, this) ?? maximumAttackRange;
+		const weatherDebuff = this.player.match.getCurrentWeather() === "sandstorm" ? 1 : 0;
+		const maximumAttackRange = unitProperties.attackRange[1] - weatherDebuff;
+		const modifiedMaximumAttackRange =
+			this.player.getHooks()?.attackRange?.(maximumAttackRange, this) ?? maximumAttackRange;
 
 		// we'll need this logic to prevent e.g. Max from having
 		// [2, 1] (invalid) artillery attack range in sandstorms.
-		maximumAttackRange = Math.max(unitProperties.attackRange[0], maximumAttackRange);
-
-		return { minRange: unitProperties.attackRange[0], maxRange: maximumAttackRange };
+		const limitedMaximumAttackRange = Math.max(
+			unitProperties.attackRange[0],
+			modifiedMaximumAttackRange,
+		);
+		return ok({ minRange: unitProperties.attackRange[0], maxRange: limitedMaximumAttackRange });
 	}
 
 	isInfantryOrMech(): boolean {
@@ -145,32 +174,26 @@ export class Unit {
 	 * is passable (relevant for e.g. transports) and if destination tile is passable.
 	 * as of writing only used by unload logic.
 	 */
-	canMoveTo(position: Position): boolean {
+	canMoveTo(targetPosition: Position): Result<boolean, TileOutOfBoundsStateError> {
 		/**
 		 * units can't move to a position if their baseMovementCost
 		 * is undefined for the destination AND their current position.
 		 * current position / origin is relevant for e.g. loaded units in transports.
 		 */
 
-		const baseMovementCostOrigin = getBaseMovementCost(
-			this.properties.movementType,
-			getWeatherSpecialMovement(this.player),
-			this.player.match.getTile(this.data.position).type,
-			this.player.match.rules.gameVersion ?? this.player.data.coId.version,
-		);
+		const { player } = this;
+		const { match } = player;
+		const gameVersion = match.rules.gameVersion ?? player.data.coId.version;
+		const { movementType } = this.properties;
+		const weather = getWeatherSpecialMovement(player);
 
-		if (baseMovementCostOrigin === undefined) {
-			return false;
-		}
-
-		const baseMovementCostDestination = getBaseMovementCost(
-			this.properties.movementType,
-			getWeatherSpecialMovement(this.player),
-			this.player.match.getTile(position).type,
-			this.player.match.rules.gameVersion ?? this.player.data.coId.version,
-		);
-
-		return baseMovementCostDestination !== undefined;
+		return Result.combine(
+			[this.data.position, targetPosition].map((position) =>
+				match
+					.getTile(position)
+					.map((tile) => getBaseMovementCost(movementType, weather, tile.type, gameVersion)),
+			),
+		).map((results) => results.every((cost) => cost !== undefined));
 	}
 
 	setFuel(newFuel: number): void {
@@ -232,85 +255,112 @@ export class Unit {
 	/**
 	 * Unit WILL die if hp is set to 0
 	 */
-	setHp(newPreciseHp: number): void {
+	setHp(newPreciseHp: number): Result<void, TileOutOfBoundsStateError | HooksStateError> {
 		if (this.data.hp === "sonja-hidden") {
-			return;
+			return ok();
 		}
 
 		this.data.hp = Math.max(0, Math.min(100, newPreciseHp));
 
 		if (this.data.hp === 0) {
-			this.remove();
+			return this.remove();
 		}
+
+		return ok();
 	}
 
 	/**
 	 * used by at least the "destroy" action
 	 */
-	remove(): void {
-		this.player.team.vision?.removeUnitVision(this);
-
-		// [improvement] maybe `u => u === this` could work ..?
-		safeRemoveFromArray(this.player.match.units, (u) => u.data.position.isSame(this.data.position));
+	remove(): Result<void, TileOutOfBoundsStateError | HooksStateError> {
+		return (
+			this.player.team.vision?.removeUnitVision(this).map(() => {
+				// [improvement] maybe `u => u === this` could work ..?
+				safeRemoveFromArray(this.player.match.units, (u) =>
+					u.data.position.isSame(this.data.position),
+				);
+			}) ?? ok()
+		);
 	}
 
-	getLoadedUnit(slot: 1 | 2): Unit {
+	getLoadedUnit(slot: 1 | 2): Result<Unit, NotATransportStateError> {
 		if (!("loadedUnits" in this.data)) {
-			throw new InvalidStateError("Not a transport");
+			return notATransportStateError();
 		}
 
-		if (slot === 1) {
-			return new Unit(this.player, {
-				...throwIfUndefined(this.data.loadedUnits[0]),
+		return ok(
+			new Unit(this.player, {
+				...throwIfUndefined(this.data.loadedUnits[slot === 1 ? 0 : 1]),
 				playerSlot: this.data.playerSlot,
 				isReady: false,
 				position: this.data.position,
-			});
-		}
-
-		return new Unit(this.player, {
-			...throwIfUndefined(this.data.loadedUnits[1]),
-			playerSlot: this.data.playerSlot,
-			isReady: false,
-			position: this.data.position,
-		});
+			}),
+		);
 	}
 
-	unload({ slot, direction }: Readonly<{ slot: 1 | 2; direction: Direction }>): void {
+	unload({
+		slot,
+		direction,
+	}: Readonly<{ slot: 1 | 2; direction: Direction }>): Result<void, InvalidStateError> {
 		if (!("loadedUnits" in this.data)) {
-			throw new InvalidStateError("Not a transport");
+			return invalidStateError("Not a transport");
 		}
 
-		const loadedUnitData = this.getLoadedUnit(slot).data;
+		const { loadedUnits } = this.data;
 
-		this.player.addUnwrappedUnit({
-			...loadedUnitData,
-			position: this.data.position.addDirection(direction),
-		});
-
-		if (this.data.loadedUnits.length === 1) {
-			this.data.loadedUnits[0] = undefined;
-		} else {
-			if (slot === 1) {
-				// move loaded unit 2 to slot 1
-				// eslint-disable-next-line @typescript-eslint/prefer-destructuring
-				this.data.loadedUnits[0] = this.data.loadedUnits[1];
-				this.data.loadedUnits[1] = undefined;
-			} else {
-				this.data.loadedUnits[1] = undefined;
-			}
-		}
+		return this.getLoadedUnit(slot)
+			.andThen((loadedUnit) =>
+				this.player.addUnwrappedUnit({
+					...loadedUnit.data,
+					position: this.data.position.addDirection(direction),
+				}),
+			)
+			.map(() => {
+				if (loadedUnits.length === 1) {
+					loadedUnits[0] = undefined;
+				} else {
+					if (slot === 1) {
+						// move loaded unit 2 to slot 1
+						// eslint-disable-next-line @typescript-eslint/prefer-destructuring
+						loadedUnits[0] = loadedUnits[1];
+						loadedUnits[1] = undefined;
+					} else {
+						loadedUnits[1] = undefined;
+					}
+				}
+			});
 	}
 
-	getVisionRange(): number {
-		const { vision: baseVision } = unitPropertiesMap[this.data.type];
-		const hasMountainBonus = this.isInfantryOrMech() && this.getTile().type === "mountain";
-		const modifiedVision = this.player.getHook("vision")?.(baseVision);
-		const coVisionRange = (modifiedVision ?? baseVision) + (hasMountainBonus ? 3 : 0);
+	getVisionRange(): Result<number, TileOutOfBoundsStateError> {
+		return this.getTile().map((tile) => {
+			const { vision: baseVision } = unitPropertiesMap[this.data.type];
+			const hasMountainBonus = this.isInfantryOrMech() && tile.type === "mountain";
 
-		const weatherVisionRange =
-			this.player.match.getCurrentWeather() === "rain" ? coVisionRange - 1 : coVisionRange;
+			let withSonjaMods = baseVision;
 
-		return Math.max(weatherVisionRange, 0);
+			if (this.player.data.coId.name === "sonja") {
+				switch (this.player.data.COPowerState) {
+					case "no-power": {
+						withSonjaMods += 1;
+						break;
+					}
+					case "co-power": {
+						withSonjaMods += this.player.data.coId.version === "AW1" ? 3 : 2;
+						break;
+					}
+					case "super-co-power": {
+						withSonjaMods += 3;
+						break;
+					}
+				}
+			}
+
+			const coVisionRange = withSonjaMods + (hasMountainBonus ? 3 : 0);
+
+			const weatherVisionRange =
+				this.player.match.getCurrentWeather() === "rain" ? coVisionRange - 1 : coVisionRange;
+
+			return Math.max(weatherVisionRange, 0);
+		});
 	}
 }

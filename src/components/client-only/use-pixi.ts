@@ -115,7 +115,7 @@ export const usePixi = (
 					spriteSheets,
 					onTileClick,
 					onTileHover,
-				);
+				)._unsafeUnwrap();
 
 				mapContainerRef.current = mapContainer;
 				unitContainerRef.current = unitContainer;

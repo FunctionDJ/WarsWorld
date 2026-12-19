@@ -1,4 +1,6 @@
+import { ok } from "neverthrow";
 import { arrayAtOrThrow } from "shared/array-utilities";
+import { illegalActionError } from "shared/match-logic/logic-errors";
 import type { COProperties } from "../../../co";
 import { getMissilePositions } from "../rachel/get-missile-positions";
 
@@ -8,8 +10,8 @@ export const vonBoltAWDS: COProperties = {
 	dayToDay: {
 		description: "Units have +10% firepower and defense.",
 		hooks: {
-			attack: () => 110,
-			defense: () => 110,
+			attack: () => ok(110),
+			defense: () => ok(110),
 		},
 	},
 	powers: {
@@ -25,7 +27,7 @@ export const vonBoltAWDS: COProperties = {
 			},
 			instantEffect(player, positions) {
 				if (positions?.length !== 1) {
-					throw new Error("Did not get exactly 1 bolt position");
+					return illegalActionError("Did not get exactly 1 bolt position");
 				}
 
 				for (const unit of player.team.getEnemyUnits()) {
@@ -34,6 +36,8 @@ export const vonBoltAWDS: COProperties = {
 						unit.damageUntil1HP(3);
 					}
 				}
+
+				return ok();
 			},
 		},
 	},

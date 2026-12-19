@@ -1,4 +1,4 @@
-import { DispatchableError, InvalidStateError } from "shared/errors";
+import { err, ok, type Result } from "neverthrow";
 import {
 	createPipeSeamUnitEquivalent,
 	getBaseDamage,
@@ -12,6 +12,11 @@ import type { UnitData } from "shared/schemas/unit-schemas";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { PlayerInMatchWrapper } from "shared/wrappers/player-in-match";
 import type { Unit } from "shared/wrappers/unit";
+import {
+	invalidStateError,
+	type InvalidStateError,
+	type TileOutOfBoundsStateError,
+} from "../logic-errors";
 
 export enum AvailableSubActions {
 	Wait,
@@ -35,13 +40,19 @@ export const getAvailableSubActions = (
 	unit: Unit,
 	newPosition: Position,
 	hasMoved: boolean,
-): Map<AvailableSubActions, SubActionInput | undefined> => {
+): Result<Map<AvailableSubActions, SubActionInput | undefined>, InvalidStateError> => {
 	const menuOptions: Map<AvailableSubActions, SubActionInput | undefined> = new Map<
 		AvailableSubActions,
 		SubActionInput | undefined
 	>();
 
-	const tile = match.getTile(newPosition);
+	const tileResult = match.getTile(newPosition);
+
+	if (tileResult.isErr()) {
+		return err(tileResult.error);
+	}
+
+	const tile = tileResult.value;
 
 	// This grabs the neighboring units in the new position, units.getNeighboringUnits() gets them in the old position
 	const neighbourPositions = newPosition.getNeighbours();
@@ -60,10 +71,10 @@ export const getAvailableSubActions = (
 		menuOptions.set(AvailableSubActions.Wait, { type: "wait" });
 	} else if (match.getUnit(newPosition, "dont-throw")?.data.type === unit.data.type) {
 		menuOptions.set(AvailableSubActions.Join, { type: "wait" });
-		return menuOptions;
+		return ok(menuOptions);
 	} else {
 		menuOptions.set(AvailableSubActions.Load, { type: "wait" });
-		return menuOptions;
+		return ok(menuOptions);
 	}
 
 	// check for attack, including pipeseams
@@ -77,7 +88,7 @@ export const getAvailableSubActions = (
 			const { properties } = unit;
 
 			if (!("attackRange" in properties)) {
-				throw new InvalidStateError("Expected unit to have attack range");
+				return invalidStateError("Expected unit to have attack range");
 			}
 
 			for (let x = 0; x < match.map.width && !addAttackSubaction; x++) {
@@ -86,11 +97,15 @@ export const getAvailableSubActions = (
 					const distance = unit.data.position.getDistance(pos);
 
 					if (distance <= properties.attackRange[1] && distance >= properties.attackRange[0]) {
-						if (
-							canAttackPipeseams &&
-							!match.map.isOutOfBounds(pos) &&
-							match.getTile(pos).type === "pipeSeam"
-						) {
+						const tileResult2 = match.getTile(pos);
+
+						if (tileResult2.isErr()) {
+							return err(tileResult2.error);
+						}
+
+						const tile2 = tileResult2.value;
+
+						if (canAttackPipeseams && !match.map.isOutOfBounds(pos) && tile2.type === "pipeSeam") {
 							addAttackSubaction = true;
 						}
 
@@ -113,10 +128,15 @@ export const getAvailableSubActions = (
 						break;
 					}
 
-					if (
-						!match.map.isOutOfBounds(adjacentPos) &&
-						match.getTile(adjacentPos).type === "pipeSeam"
-					) {
+					const tileResult2 = match.getTile(adjacentPos);
+
+					if (tileResult2.isErr()) {
+						return err(tileResult2.error);
+					}
+
+					const tile2 = tileResult2.value;
+
+					if (!match.map.isOutOfBounds(adjacentPos) && tile2.type === "pipeSeam") {
 						addAttackSubaction = true;
 					}
 				}
@@ -176,12 +196,15 @@ export const getAvailableSubActions = (
 	// check for unload
 	if (player.getVersionProperties().unloadOnlyAfterMove && unit.isTransport()) {
 		if (tile.type === "pipeSeam") {
-			throw new DispatchableError("Can't unload from pipe seam (this should be impossible)");
+			return invalidStateError("Can't unload from pipe seam (this should be impossible)");
 		}
 
 		let addUnloadSubaction = false;
 
-		const getAddUnloadSubaction = (passedUnit: Unit, loadedUnit: UnitData): boolean => {
+		const getAddUnloadSubaction = (
+			passedUnit: Unit,
+			loadedUnit: UnitData,
+		): Result<boolean, TileOutOfBoundsStateError> => {
 			const baseMovementCost = getBaseMovementCost(
 				unitPropertiesMap[loadedUnit.type].movementType,
 				getWeatherSpecialMovement(passedUnit.player),
@@ -190,7 +213,7 @@ export const getAvailableSubActions = (
 			);
 
 			if (baseMovementCost === undefined) {
-				return false;
+				return ok(false);
 			}
 
 			for (const adjacentPosition of newPosition.getNeighbours()) {
@@ -198,7 +221,13 @@ export const getAvailableSubActions = (
 					continue;
 				}
 
-				const adjacentTile = match.getTile(adjacentPosition);
+				const adjacentTileResult = match.getTile(adjacentPosition);
+
+				if (adjacentTileResult.isErr()) {
+					return err(adjacentTileResult.error);
+				}
+
+				const adjacentTile = adjacentTileResult.value;
 
 				if (adjacentTile.type === "pipeSeam") {
 					continue;
@@ -212,15 +241,21 @@ export const getAvailableSubActions = (
 				);
 
 				if (adjacentBaseMovementCost !== undefined) {
-					return true;
+					return ok(true);
 				}
 			}
 
-			return false;
+			return ok(false);
 		};
 
 		if ("loadedUnits" in unit.data && unit.data.loadedUnits[0] !== undefined) {
-			addUnloadSubaction = getAddUnloadSubaction(unit, unit.data.loadedUnits[0]);
+			const addUnloadSubactionResult = getAddUnloadSubaction(unit, unit.data.loadedUnits[0]);
+
+			if (addUnloadSubactionResult.isErr()) {
+				return err(addUnloadSubactionResult.error);
+			}
+
+			addUnloadSubaction = addUnloadSubactionResult.value;
 		}
 
 		if (
@@ -228,7 +263,13 @@ export const getAvailableSubActions = (
 			"loadedUnits" in unit.data &&
 			unit.data.loadedUnits[1] !== undefined
 		) {
-			addUnloadSubaction = getAddUnloadSubaction(unit, unit.data.loadedUnits[1]);
+			const addUnloadSubactionResult = getAddUnloadSubaction(unit, unit.data.loadedUnits[1]);
+
+			if (addUnloadSubactionResult.isErr()) {
+				return err(addUnloadSubactionResult.error);
+			}
+
+			addUnloadSubaction = addUnloadSubactionResult.value;
 		}
 
 		if (addUnloadSubaction) {
@@ -252,5 +293,5 @@ export const getAvailableSubActions = (
 		menuOptions.set(AvailableSubActions.Delete, undefined);
 	}
 
-	return menuOptions;
+	return ok(menuOptions);
 };

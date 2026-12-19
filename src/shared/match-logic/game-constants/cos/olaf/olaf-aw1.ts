@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const olafAW1: COProperties = {
@@ -16,6 +17,7 @@ export const olafAW1: COProperties = {
 			stars: 3,
 			instantEffect(player) {
 				player.match.setWeather("snow", 1);
+				return ok();
 			},
 		},
 	},

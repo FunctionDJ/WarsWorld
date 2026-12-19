@@ -1,4 +1,6 @@
+import { ok } from "neverthrow";
 import { arrayAtOrThrow } from "shared/array-utilities";
+import { illegalActionError } from "shared/match-logic/logic-errors";
 import type { COProperties } from "../../../co";
 import { getMissilePositions } from "./get-missile-positions";
 
@@ -17,7 +19,7 @@ export const rachelAWDS: COProperties = {
 			description: "Luck is increased by 30% (for a total of 40%).",
 			stars: 3,
 			hooks: {
-				maxGoodLuck: () => 40,
+				maxGoodLuck: () => ok(40),
 			},
 		},
 		superCOPower: {
@@ -28,7 +30,7 @@ export const rachelAWDS: COProperties = {
 			calculatePositions: (player) => getMissilePositions(player),
 			instantEffect(player, positions) {
 				if (positions?.length !== 3) {
-					throw new Error("Did not get 3 missile positions");
+					return illegalActionError("Did not get 3 missile positions");
 				}
 
 				player.match.damageUntil1HPInRadius({
@@ -46,6 +48,8 @@ export const rachelAWDS: COProperties = {
 					visualHpAmount: 3,
 					epicenter: arrayAtOrThrow(positions, 2),
 				});
+
+				return ok();
 			},
 		},
 	},

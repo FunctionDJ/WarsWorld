@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const grimmAWDS: COProperties = {
@@ -6,8 +7,8 @@ export const grimmAWDS: COProperties = {
 	dayToDay: {
 		description: "Units have +30% firepower and -20% defense.",
 		hooks: {
-			attack: () => 130,
-			defense: () => 80,
+			attack: () => ok(130),
+			defense: () => ok(80),
 		},
 	},
 	powers: {
@@ -16,7 +17,7 @@ export const grimmAWDS: COProperties = {
 			description: "Units gain +20% firepower.",
 			stars: 3,
 			hooks: {
-				attack: () => 150,
+				attack: () => ok(150),
 			},
 		},
 		superCOPower: {
@@ -24,7 +25,7 @@ export const grimmAWDS: COProperties = {
 			description: "Units gain +50% firepower",
 			stars: 6,
 			hooks: {
-				attack: () => 180,
+				attack: () => ok(180),
 			},
 		},
 	},

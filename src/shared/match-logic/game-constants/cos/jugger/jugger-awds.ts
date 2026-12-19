@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const juggerAWDS: COProperties = {
@@ -7,8 +8,8 @@ export const juggerAWDS: COProperties = {
 		description:
 			"Units have 30% good luck and 15% bad luck (instead of 10% good luck and 0% bad luck).",
 		hooks: {
-			maxGoodLuck: () => 30,
-			maxBadLuck: () => 15,
+			maxGoodLuck: () => ok(30),
+			maxBadLuck: () => ok(15),
 		},
 	},
 	powers: {
@@ -17,8 +18,8 @@ export const juggerAWDS: COProperties = {
 			description: "Luck changes to 55% good luck and 25% bad luck.",
 			stars: 3,
 			hooks: {
-				maxGoodLuck: () => 55,
-				maxBadLuck: () => 25,
+				maxGoodLuck: () => ok(55),
+				maxBadLuck: () => ok(25),
 			},
 		},
 		superCOPower: {
@@ -26,8 +27,8 @@ export const juggerAWDS: COProperties = {
 			description: "Luck changes to 95% good luck and 45% bad luck.",
 			stars: 7,
 			hooks: {
-				maxGoodLuck: () => 95,
-				maxBadLuck: () => 45,
+				maxGoodLuck: () => ok(95),
+				maxBadLuck: () => ok(45),
 			},
 		},
 	},

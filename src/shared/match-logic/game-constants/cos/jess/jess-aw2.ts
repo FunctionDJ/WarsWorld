@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const jessAW2: COProperties = {
@@ -9,10 +10,10 @@ export const jessAW2: COProperties = {
 		hooks: {
 			attack: ({ attacker }) => {
 				if (attacker.properties.facility === "base" && !attacker.isInfantryOrMech()) {
-					return 110;
+					return ok(110);
 				}
 
-				return 90;
+				return ok(90);
 			},
 		},
 	},
@@ -26,19 +27,23 @@ export const jessAW2: COProperties = {
 				for (const unit of player.getUnits()) {
 					unit.resupply();
 				}
+
+				return ok();
 			},
 			hooks: {
 				attack: ({ attacker }) => {
 					if (attacker.properties.facility === "base" && !attacker.isInfantryOrMech()) {
-						return 130;
+						return ok(130);
 					}
 
-					return 90;
+					return ok(90);
 				},
 				movementPoints: (points, unit) => {
 					if (unit.properties.facility === "base" && !unit.isInfantryOrMech()) {
-						return points + 1;
+						return ok(points + 1);
 					}
+
+					return ok();
 				},
 			},
 		},
@@ -51,19 +56,23 @@ export const jessAW2: COProperties = {
 				for (const unit of player.getUnits()) {
 					unit.resupply();
 				}
+
+				return ok();
 			},
 			hooks: {
 				attack: ({ attacker }) => {
 					if (attacker.properties.facility === "base" && !attacker.isInfantryOrMech()) {
-						return 150;
+						return ok(150);
 					}
 
-					return 90;
+					return ok(90);
 				},
 				movementPoints: (points, unit) => {
 					if (unit.properties.facility === "base" && !unit.isInfantryOrMech()) {
-						return points + 2;
+						return ok(points + 2);
 					}
+
+					return ok();
 				},
 			},
 		},

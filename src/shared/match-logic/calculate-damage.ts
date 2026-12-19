@@ -1,6 +1,9 @@
+/* eslint-disable @typescript-eslint/explicit-module-boundary-types */
+/* eslint-disable @typescript-eslint/explicit-function-return-type */
+import { err, ok } from "neverthrow";
 import type { LuckRoll } from "shared/schemas/co";
 import type { Unit } from "shared/wrappers/unit";
-import type { CombatProperties } from "./co-hooks";
+import type { CombatProperties, HookReturnValue } from "./co-hooks";
 import { getBaseDamage } from "./game-constants/base-damage";
 import { getTerrainDefenseStars } from "./game-constants/terrain-properties";
 
@@ -16,20 +19,38 @@ export const calculateDamage = (
 	{ attacker, defender }: CombatProperties,
 	luckRoll: LuckRoll,
 	isCounterAttack: boolean,
-): number | undefined => {
+) => {
 	const baseDamage = getBaseDamage(attacker, defender);
 
 	// undefined baseDamage = unit can't attack this other unit
 	if (baseDamage === undefined) {
-		return;
+		return ok(void 0);
 	}
 
 	const hookProperties: CombatProperties = { attacker, defender };
 
+	const combatHookOr = (
+		fallback: number,
+		hook?: (combatProperties: CombatProperties) => HookReturnValue,
+	) => {
+		if (hook === undefined) {
+			return ok(fallback);
+		}
+
+		return hook(hookProperties).map((value) => value ?? fallback);
+	};
+
 	// attack and defense multipliers
-	const attackHook = attacker.player.getHook("attack");
-	let attackModifier =
-		attackHook?.(hookProperties) ?? 100 + attacker.player.getCommtowerAttackBoost();
+
+	const attackResult = combatHookOr(100, attacker.player.getHooks()?.attack).map(
+		(attack) => attack + attacker.player.getCommtowerAttackBoost(),
+	);
+
+	if (attackResult.isErr()) {
+		return err(attackResult.error);
+	}
+
+	let attackModifier = attackResult.value + attacker.player.getCommtowerAttackBoost();
 
 	if (isCounterAttack) {
 		const dCoId = defender.player.data.coId;
@@ -52,18 +73,40 @@ export const calculateDamage = (
 		attackModifier = attackerVersionProperties.powerFirepowerMod(attackModifier);
 	}
 
-	const defenseHook = defender.player.getHook("defense");
-	let defenseModifier = defenseHook?.(hookProperties) ?? 100;
+	const defenseResult = combatHookOr(100, defender.player.getHooks()?.defense);
+
+	if (defenseResult.isErr()) {
+		return err(defenseResult.error);
+	}
+
+	let defenseModifier = defenseResult.value;
 
 	if (defender.player.data.COPowerState !== "no-power") {
 		defenseModifier = defender.player.getVersionProperties().powerDefenseMod(defenseModifier);
 	}
 
 	// luck calculations
-	const goodLuckHook = attacker.player.getHook("maxGoodLuck");
-	const maxGoodLuck = goodLuckHook?.(hookProperties) ?? attackerVersionProperties.baseGoodLuck;
-	const badLuckHook = attacker.player.getHook("maxBadLuck");
-	const maxBadLuck = badLuckHook?.(hookProperties) ?? attackerVersionProperties.baseBadLuck;
+	const goodLuckResult = combatHookOr(
+		attacker.player.getVersionProperties().baseGoodLuck,
+		attacker.player.getHooks()?.maxGoodLuck,
+	);
+
+	if (goodLuckResult.isErr()) {
+		return goodLuckResult;
+	}
+
+	const maxGoodLuck = goodLuckResult.value;
+
+	const badLuckResult = combatHookOr(
+		attacker.player.getVersionProperties().baseBadLuck,
+		attacker.player.getHooks()?.maxBadLuck,
+	);
+
+	if (badLuckResult.isErr()) {
+		return badLuckResult;
+	}
+
+	const maxBadLuck = badLuckResult.value;
 
 	// needs the special case luckRoll == 1 (so maxLuck = 1 gives expected results consistent with floor)
 	const goodLuckValue =
@@ -72,13 +115,28 @@ export const calculateDamage = (
 	const badLuckValue =
 		luckRoll.badLuck === 1 ? maxBadLuck - 1 : Math.floor(luckRoll.badLuck * maxBadLuck);
 
+	const tileResult = defender.getTile();
+
+	if (tileResult.isErr()) {
+		return err(tileResult.error);
+	}
+
+	const tile = tileResult.value;
+
 	// terrain stars calculations
-	const baseTerrainStars = getTerrainDefenseStars(defender.getTile().type);
+	const baseTerrainStars = getTerrainDefenseStars(tile.type);
 
-	const terrainStarsDefenderHook = defender.player.getHook("terrainStars");
+	const defenderTerrainStarsResult =
+		defender.player
+			.getHooks()
+			?.terrainStars?.(baseTerrainStars, hookProperties)
+			.map((value) => value ?? baseTerrainStars) ?? ok(baseTerrainStars);
 
-	let defenderTerrainStars =
-		terrainStarsDefenderHook?.(baseTerrainStars, hookProperties) ?? baseTerrainStars;
+	if (defenderTerrainStarsResult.isErr()) {
+		return err(defenderTerrainStarsResult.error);
+	}
+
+	let defenderTerrainStars = defenderTerrainStarsResult.value;
 
 	if (attacker.player.data.coId.name === "sonja" && attacker.player.data.coId.version === "AWDS") {
 		// [cartridge-inaccurate] in AWDS, order of sonja power vs lash power have different outcomes
@@ -115,7 +173,7 @@ export const calculateDamage = (
 
 	const damageAsPercentage = Math.floor(attackHPFactor * defenseFactor);
 
-	return damageAsPercentage;
+	return ok(damageAsPercentage);
 };
 
 // can return negative hp values (useful for damage calculator / displaying damage range)
@@ -124,8 +182,8 @@ export const calculateEngagementOutcome = (
 	defender: Unit,
 	attackerLuck: LuckRoll,
 	defenderLuck: LuckRoll,
-): { defenderHP: number; attackerHP?: number } => {
-	let damageByAttacker = calculateDamage(
+) => {
+	const damageByAttackerResult = calculateDamage(
 		{
 			attacker,
 			defender,
@@ -134,14 +192,20 @@ export const calculateEngagementOutcome = (
 		false,
 	);
 
+	if (damageByAttackerResult.isErr()) {
+		return err(damageByAttackerResult.error);
+	}
+
+	let damageByAttacker = damageByAttackerResult.value;
+
 	damageByAttacker ??= 0; // this is necessary cause sonja scop reverses attacker and defender
 
 	// check if ded
 	if (damageByAttacker >= defender.getHPOr100()) {
-		return {
+		return ok({
 			defenderHP: defender.getHPOr100() - damageByAttacker,
 			attackerHP: undefined,
-		};
+		});
 	}
 
 	// check if defender can counterattack
@@ -164,9 +228,13 @@ export const calculateEngagementOutcome = (
 		 */
 
 		// [cringe-code]
-		defender.setHp(defender.getHPOr100() - damageByAttacker);
+		const setHPResult = defender.setHp(defender.getHPOr100() - damageByAttacker);
 
-		const damageByDefender = calculateDamage(
+		if (setHPResult.isErr()) {
+			return err(setHPResult.error);
+		}
+
+		const damageByDefenderResult = calculateDamage(
 			{
 				attacker: defender,
 				defender: attacker,
@@ -177,17 +245,23 @@ export const calculateEngagementOutcome = (
 
 		defender.data.hp = originalHP; // <-- important
 
+		if (damageByDefenderResult.isErr()) {
+			return err(damageByDefenderResult.error);
+		}
+
+		const damageByDefender = damageByDefenderResult.value;
+
 		if (damageByDefender !== undefined) {
 			// return event with counter-attack
-			return {
+			return ok({
 				defenderHP: defender.getHPOr100() - damageByAttacker,
 				attackerHP: attacker.getHPOr100() - damageByDefender,
-			};
+			});
 		}
 	}
 
-	return {
+	return ok({
 		defenderHP: defender.getHPOr100() - damageByAttacker,
 		attackerHP: undefined,
-	};
+	});
 };

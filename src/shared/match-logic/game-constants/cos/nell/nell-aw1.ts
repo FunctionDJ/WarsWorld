@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const nellAW1: COProperties = {
@@ -6,7 +7,7 @@ export const nellAW1: COProperties = {
 	dayToDay: {
 		description: "Luck is increased by 10% (for a total of 20%).",
 		hooks: {
-			maxGoodLuck: () => 20,
+			maxGoodLuck: () => ok(20),
 		},
 	},
 	powers: {
@@ -15,7 +16,7 @@ export const nellAW1: COProperties = {
 			description: "Luck is increased by an extra 40% (for a total of 60%).",
 			stars: 3,
 			hooks: {
-				maxGoodLuck: () => 60,
+				maxGoodLuck: () => ok(60),
 			},
 		},
 	},

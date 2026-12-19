@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 import { drakeAW2 } from "./drake-aw2";
 
@@ -9,10 +10,12 @@ export const drakeAWDS: COProperties = {
 		hooks: {
 			attack: ({ attacker }) => {
 				if (attacker.properties.facility === "port") {
-					return 120;
+					return ok(120);
 				} else if (attacker.properties.facility === "airport") {
-					return 90;
+					return ok(90);
 				}
+
+				return ok();
 			},
 		},
 	},

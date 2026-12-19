@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 import { applySenseiPowerSpawn } from "./apply-sensei-power";
 
@@ -10,21 +11,25 @@ export const senseiAWDS: COProperties = {
 		hooks: {
 			attack: ({ attacker }) => {
 				if (attacker.isInfantryOrMech()) {
-					return 110;
+					return ok(110);
 				}
 
 				if (attacker.data.type === "battleCopter") {
-					return 150;
+					return ok(150);
 				}
 
 				if (attacker.properties.facility === "port") {
-					return 90;
+					return ok(90);
 				}
+
+				return ok();
 			},
 			movementPoints: (value, unit) => {
 				if (unit.isTransport()) {
-					return value + 1;
+					return ok(value + 1);
 				}
+
+				return ok(value);
 			},
 		},
 	},
@@ -35,21 +40,23 @@ export const senseiAWDS: COProperties = {
 				"B-Copters gain +20% firepower. Spawns 9 HP infantry units on top of unoccupied owned cities, ready to move.",
 			stars: 2,
 			instantEffect(player) {
-				applySenseiPowerSpawn(player, "infantry");
+				return applySenseiPowerSpawn(player, "infantry");
 			},
 			hooks: {
 				attack: ({ attacker }) => {
 					if (attacker.isInfantryOrMech()) {
-						return 110;
+						return ok(110);
 					}
 
 					if (attacker.data.type === "battleCopter") {
-						return 170;
+						return ok(170);
 					}
 
 					if (attacker.properties.facility === "port") {
-						return 90;
+						return ok(90);
 					}
+
+					return ok();
 				},
 			},
 		},
@@ -59,21 +66,23 @@ export const senseiAWDS: COProperties = {
 				"B-Copters gain +20% firepower. Spawns 9 HP mech units on top of unoccupied owned cities, ready to move.",
 			stars: 2,
 			instantEffect(player) {
-				applySenseiPowerSpawn(player, "mech");
+				return applySenseiPowerSpawn(player, "mech");
 			},
 			hooks: {
 				attack: ({ attacker }) => {
 					if (attacker.isInfantryOrMech()) {
-						return 110;
+						return ok(110);
 					}
 
 					if (attacker.data.type === "battleCopter") {
-						return 170;
+						return ok(170);
 					}
 
 					if (attacker.properties.facility === "port") {
-						return 90;
+						return ok(90);
 					}
+
+					return ok();
 				},
 			},
 		},

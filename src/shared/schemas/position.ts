@@ -41,6 +41,8 @@ export class Position {
 		return Math.abs(this.data[0] - other.data[0]) + Math.abs(this.data[1] - other.data[1]);
 	}
 
+	// [improvement] consider referencing this method in MapWrapper and bundling out-of-bounds check,
+	// would clean up some downstream code like action-to-event code etc
 	addDirection(direction: Direction): Position {
 		switch (direction) {
 			case "up": {

@@ -1,7 +1,14 @@
-import { IllegalActionError, InvalidStateError } from "shared/errors";
+import { ok, type Result } from "neverthrow";
 import type { COPowerState } from "shared/match-logic/co";
 import { getCOProperties } from "shared/match-logic/co";
 import type { Hooks } from "shared/match-logic/co-hooks";
+import {
+	invalidStateError,
+	notOwnedStateError,
+	type InvalidStateError,
+	type NotOwnedStateError,
+	type TileOutOfBoundsStateError,
+} from "shared/match-logic/logic-errors";
 import type { CO } from "shared/schemas/co";
 import type { GameVersion } from "shared/schemas/game-version";
 import type { Tile } from "shared/schemas/tile";
@@ -49,18 +56,19 @@ export class PlayerInMatchWrapper {
 		return this.match.units.filter((unit) => this.owns(unit));
 	}
 
-	getHook<HookType extends keyof Hooks>(hookType: HookType): Hooks[HookType] | undefined {
-		const COProperties = getCOProperties(this.data.coId);
+	getHooks(): Partial<Hooks> | undefined {
+		const properties = getCOProperties(this.data.coId);
+		const state = this.data.COPowerState;
 
-		switch (this.data.COPowerState) {
+		switch (state) {
 			case "no-power": {
-				return COProperties.dayToDay?.hooks[hookType];
+				return properties.dayToDay?.hooks;
 			}
 			case "co-power": {
-				return COProperties.powers.COPower?.hooks?.[hookType];
+				return properties.powers.COPower?.hooks;
 			}
 			case "super-co-power": {
-				return COProperties.powers.superCOPower?.hooks?.[hookType];
+				return properties.powers.superCOPower?.hooks;
 			}
 		}
 	}
@@ -73,18 +81,18 @@ export class PlayerInMatchWrapper {
 	 * gets the next player, looping back around to index 0
 	 * if needed until current player slot.
 	 */
-	getNextAlivePlayer(): PlayerInMatchWrapper {
+	getNextAlivePlayer(): Result<PlayerInMatchWrapper, InvalidStateError> {
 		const nextSlot = (n: number): number => (n + 1) % this.match.map.data.numberOfPlayers;
 
 		for (let index = nextSlot(this.data.slot); index !== this.data.slot; index = nextSlot(index)) {
 			const player = this.match.getPlayerBySlot(index);
 
 			if (player.data.status === "alive") {
-				return player;
+				return ok(player);
 			}
 		}
 
-		throw new InvalidStateError("No next alive player");
+		return invalidStateError("No next alive player");
 	}
 
 	getPowerStarCost(): number {
@@ -125,11 +133,8 @@ export class PlayerInMatchWrapper {
 		return false;
 	}
 
-	/** @throws {IllegalActionError} */
-	ownsOrThrow(tileOrUnit: Tile | Unit): void {
-		if (!this.owns(tileOrUnit)) {
-			throw new IllegalActionError("Invalid action on tile or unit not owned by player");
-		}
+	withOwned<T extends Tile | Unit>(tileOrUnit: T): Result<T, NotOwnedStateError> {
+		return this.owns(tileOrUnit) ? ok(tileOrUnit) : notOwnedStateError();
 	}
 
 	getFundsPerTurn(): number {
@@ -184,7 +189,7 @@ export class PlayerInMatchWrapper {
 	addUnwrappedUnit(
 		rawUnit: DistributedOmit<UnitData, "playerSlot" | "isReady" | "hp" | "fuel"> &
 			Partial<Pick<UnitData, "isReady" | "hp" | "fuel">>,
-	): Unit {
+	): Result<Unit, TileOutOfBoundsStateError> {
 		const unitWithPlayerSlot: UnitData = {
 			...rawUnit,
 			playerSlot: this.data.slot,
@@ -195,8 +200,6 @@ export class PlayerInMatchWrapper {
 
 		const unit = new Unit(this, unitWithPlayerSlot);
 		this.match.units.push(unit);
-		this.team.vision?.addUnitVision(unit);
-
-		return unit;
+		return this.team.vision?.addUnitVision(unit).map(() => unit) ?? ok(unit);
 	}
 }

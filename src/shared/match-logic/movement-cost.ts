@@ -4,6 +4,7 @@ import type { GameVersion } from "../schemas/game-version";
 import { terrainProperties } from "./game-constants/terrain-properties";
 import type { MovementType } from "./game-constants/unit-properties-utilities";
 
+/** returns undefined if unit cant move to the tile */
 export function getBaseMovementCost(
 	movementType: MovementType,
 	weather: Weather,

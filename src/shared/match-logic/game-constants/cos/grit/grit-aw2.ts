@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const gritAW2: COProperties = {
@@ -14,12 +15,14 @@ export const gritAW2: COProperties = {
 			},
 			attack({ attacker }) {
 				if (attacker.isIndirect()) {
-					return 120;
+					return ok(120);
 				}
 
 				if (!attacker.isInfantryOrMech()) {
-					return 80;
+					return ok(80);
 				}
+
+				return ok();
 			},
 		},
 	},
@@ -36,12 +39,14 @@ export const gritAW2: COProperties = {
 				},
 				attack({ attacker }) {
 					if (attacker.isIndirect()) {
-						return 150;
+						return ok(150);
 					}
 
 					if (!attacker.isInfantryOrMech()) {
-						return 80;
+						return ok(80);
 					}
+
+					return ok();
 				},
 			},
 		},
@@ -57,12 +62,14 @@ export const gritAW2: COProperties = {
 				},
 				attack({ attacker }) {
 					if (attacker.isIndirect()) {
-						return 150;
+						return ok(150);
 					}
 
 					if (!attacker.isInfantryOrMech()) {
-						return 80;
+						return ok(80);
 					}
+
+					return ok();
 				},
 			},
 		},

@@ -40,15 +40,19 @@ console.log("simple infanty vs infantry");
 	const p1 = match.getPlayerBySlot(0);
 	const p2 = match.getPlayerBySlot(1);
 
-	const u1 = p1.addUnwrappedUnit({
-		type: "infantry",
-		position: new Position([0, 0]),
-	});
+	const u1 = p1
+		.addUnwrappedUnit({
+			type: "infantry",
+			position: new Position([0, 0]),
+		})
+		._unsafeUnwrap();
 
-	const u2 = p2.addUnwrappedUnit({
-		type: "infantry",
-		position: new Position([1, 0]),
-	});
+	const u2 = p2
+		.addUnwrappedUnit({
+			type: "infantry",
+			position: new Position([1, 0]),
+		})
+		._unsafeUnwrap();
 
 	const { attackerHP, defenderHP } = attackActionToEvent(
 		match,
@@ -66,7 +70,7 @@ console.log("simple infanty vs infantry");
 			goodLuck: 0.5,
 			badLuck: 0.5,
 		},
-	);
+	)._unsafeUnwrap();
 
 	console.log("attacker HP:", u1.data.hp, "=>", attackerHP ?? "(no counter)");
 	console.log("defender HP:", u2.data.hp, "=>", defenderHP);
@@ -105,16 +109,20 @@ console.log("testing luck thresholds: 0% luck should round down to 0% damage");
 	const p1 = match.getPlayerBySlot(0);
 	const p2 = match.getPlayerBySlot(1);
 
-	const u1 = p1.addUnwrappedUnit({
-		type: "infantry",
-		position: new Position([0, 0]),
-	});
+	const u1 = p1
+		.addUnwrappedUnit({
+			type: "infantry",
+			position: new Position([0, 0]),
+		})
+		._unsafeUnwrap();
 
-	const u2 = p2.addUnwrappedUnit({
-		type: "missile",
-		position: new Position([1, 0]),
-		ammo: 6,
-	});
+	const u2 = p2
+		.addUnwrappedUnit({
+			type: "missile",
+			position: new Position([1, 0]),
+			ammo: 6,
+		})
+		._unsafeUnwrap();
 
 	const { attackerHP, defenderHP } = attackActionToEvent(
 		match,
@@ -132,7 +140,7 @@ console.log("testing luck thresholds: 0% luck should round down to 0% damage");
 			goodLuck: 0,
 			badLuck: 0,
 		},
-	);
+	)._unsafeUnwrap();
 
 	console.log("attacker HP:", u1.data.hp, "=>", attackerHP ?? "(no counter)");
 	console.log("defender HP:", u2.data.hp, "=>", defenderHP);
@@ -161,16 +169,20 @@ console.log("testing luck thresholds: 1% luck should round up to 1% damage");
 	const p1 = match.getPlayerBySlot(0);
 	const p2 = match.getPlayerBySlot(1);
 
-	const u1 = p1.addUnwrappedUnit({
-		type: "infantry",
-		position: new Position([0, 0]),
-	});
+	const u1 = p1
+		.addUnwrappedUnit({
+			type: "infantry",
+			position: new Position([0, 0]),
+		})
+		._unsafeUnwrap();
 
-	const u2 = p2.addUnwrappedUnit({
-		type: "missile",
-		position: new Position([1, 0]),
-		ammo: 6,
-	});
+	const u2 = p2
+		.addUnwrappedUnit({
+			type: "missile",
+			position: new Position([1, 0]),
+			ammo: 6,
+		})
+		._unsafeUnwrap();
 
 	const { attackerHP, defenderHP } = attackActionToEvent(
 		match,
@@ -188,7 +200,7 @@ console.log("testing luck thresholds: 1% luck should round up to 1% damage");
 			goodLuck: 0.01,
 			badLuck: 0,
 		},
-	);
+	)._unsafeUnwrap();
 
 	console.log("attacker HP:", u1.data.hp, "=>", attackerHP ?? "(no counter)");
 	console.log("defender HP:", u2.data.hp, "=>", defenderHP);

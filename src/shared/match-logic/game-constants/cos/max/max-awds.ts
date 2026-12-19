@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const maxAWDS: COProperties = {
@@ -9,8 +10,10 @@ export const maxAWDS: COProperties = {
 		hooks: {
 			attack: ({ attacker }) => {
 				if (!attacker.isIndirect() && !attacker.isInfantryOrMech()) {
-					return 120;
+					return ok(120);
 				}
+
+				return ok();
 			},
 			attackRange(value, attacker) {
 				if (attacker.isIndirect()) {
@@ -27,8 +30,10 @@ export const maxAWDS: COProperties = {
 			hooks: {
 				attack: ({ attacker }) => {
 					if (!attacker.isIndirect() && !attacker.isInfantryOrMech()) {
-						return 150;
+						return ok(150);
 					}
+
+					return ok();
 				},
 			},
 		},
@@ -39,8 +44,10 @@ export const maxAWDS: COProperties = {
 			hooks: {
 				attack: ({ attacker }) => {
 					if (!attacker.isIndirect() && !attacker.isInfantryOrMech()) {
-						return 170;
+						return ok(170);
 					}
+
+					return ok();
 				},
 			},
 		},

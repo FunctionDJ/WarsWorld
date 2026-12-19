@@ -1,5 +1,6 @@
-import { DispatchableError } from "shared/errors";
+import { ok } from "neverthrow";
 import type { RepairEvent } from "shared/events";
+import { illegalActionError } from "shared/match-logic/logic-errors";
 import type { RepairAction } from "shared/schemas/action";
 import type { Position } from "shared/schemas/position";
 import type { MatchWrapper } from "shared/wrappers/match";
@@ -12,19 +13,21 @@ export const repairActionToEvent: SubActionToEvent<RepairAction> = (
 ) => {
 	const player = match.getCurrentTurnPlayer();
 	const unit = match.getUnit(fromPosition);
-	player.ownsOrThrow(unit);
 
-	// TESTED: if trying to repair but no funds, unit will get resupplied but not repaired
+	return player
+		.withOwned(unit)
+		.andThen(() => {
+			// TESTED: if trying to repair but no funds, unit will get resupplied but not repaired
 
-	if (unit.data.type !== "blackBoat") {
-		throw new DispatchableError("Trying to repair with a unit that is not a black boat");
-	}
+			if (unit.data.type !== "blackBoat") {
+				return illegalActionError("Trying to repair with a unit that is not a black boat");
+			}
 
-	const repairPosition = fromPosition.addDirection(action.direction);
-	match.map.throwIfOutOfBounds(repairPosition);
-	const repairedUnit = match.getUnit(repairPosition);
-	player.ownsOrThrow(repairedUnit);
-	return action;
+			return ok(fromPosition.addDirection(action.direction));
+		})
+		.andThen((repairPosition) => match.map.withInBounds(repairPosition))
+		.andThen((repairPosition) => player.withOwned(match.getUnit(repairPosition)))
+		.map(() => action);
 };
 
 export const applyRepairEvent = (

@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const flakAW2: COProperties = {
@@ -7,8 +8,8 @@ export const flakAW2: COProperties = {
 		description:
 			"Units have 15% good luck and 10% bad luck (instead of 10% good luck and 0% bad luck).",
 		hooks: {
-			maxGoodLuck: () => 15,
-			maxBadLuck: () => 10,
+			maxGoodLuck: () => ok(15),
+			maxBadLuck: () => ok(10),
 		},
 	},
 	powers: {
@@ -17,8 +18,8 @@ export const flakAW2: COProperties = {
 			description: "Luck changes to 40% good luck and 20% bad luck.",
 			stars: 3,
 			hooks: {
-				maxGoodLuck: () => 40,
-				maxBadLuck: () => 20,
+				maxGoodLuck: () => ok(40),
+				maxBadLuck: () => ok(20),
 			},
 		},
 		superCOPower: {
@@ -26,8 +27,8 @@ export const flakAW2: COProperties = {
 			description: "Luck changes to 80% good luck and 40% bad luck.",
 			stars: 6,
 			hooks: {
-				maxGoodLuck: () => 80,
-				maxBadLuck: () => 40,
+				maxGoodLuck: () => ok(80),
+				maxBadLuck: () => ok(40),
 			},
 		},
 	},

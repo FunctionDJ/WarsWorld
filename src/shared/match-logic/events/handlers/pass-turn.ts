@@ -1,3 +1,4 @@
+import { err, ok, Result } from "neverthrow";
 import type { PassTurnEvent, Turn } from "shared/events";
 import { getRandomWeather } from "shared/match-logic/weather";
 import type { PassTurnAction } from "shared/schemas/action";
@@ -38,7 +39,13 @@ export const passTurnActionToEvent: MainActionToEvent<PassTurnAction> = (match, 
 
 	// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 	turnLoop: while (true) {
-		const nextTurnPlayer = match.getCurrentTurnPlayer().getNextAlivePlayer();
+		const nextTurnPlayerResult = match.getCurrentTurnPlayer().getNextAlivePlayer();
+
+		if (nextTurnPlayerResult.isErr()) {
+			return err(nextTurnPlayerResult.error);
+		}
+
+		const nextTurnPlayer = nextTurnPlayerResult.value;
 
 		unitLoop: for (const unit of nextTurnPlayer.getUnits()) {
 			if (unit.properties.facility === "base") {
@@ -46,8 +53,13 @@ export const passTurnActionToEvent: MainActionToEvent<PassTurnAction> = (match, 
 				continue unitLoop;
 			}
 
-			const tile = unit.getTile();
+			const tileResult = unit.getTile();
 
+			if (tileResult.isErr()) {
+				return err(tileResult.error);
+			}
+
+			const tile = tileResult.value;
 			const isInRepairFacility = unit.properties.facility === tile.type;
 
 			// if units are on top of a repair property, they can't crash
@@ -80,10 +92,10 @@ export const passTurnActionToEvent: MainActionToEvent<PassTurnAction> = (match, 
 		break turnLoop;
 	}
 
-	return {
+	return ok({
 		...action,
 		turns,
-	};
+	});
 };
 
 export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
@@ -107,7 +119,7 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
 		const lastTurnPlayer = match.getCurrentTurnPlayer();
 		unwaitUnits(lastTurnPlayer);
 		lastTurnPlayer.data.hasCurrentTurn = false;
-		const nextTurnPlayer = lastTurnPlayer.getNextAlivePlayer();
+		const nextTurnPlayer = lastTurnPlayer.getNextAlivePlayer()._unsafeUnwrap();
 		nextTurnPlayer.data.hasCurrentTurn = true;
 		nextTurnPlayer.data.COPowerState = "no-power";
 		updateWeather(nextTurnPlayer, turn.newWeather);
@@ -115,7 +127,13 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
 
 		// update units
 		for (const unit of nextTurnPlayer.getUnits()) {
-			const tile = unit.getTile();
+			const tileResult = unit.getTile();
+
+			if (tileResult.isErr()) {
+				return err(tileResult.error);
+			}
+
+			const tile = tileResult.value;
 
 			const isInRepairFacility =
 				unit.properties.facility === tile.type ||
@@ -131,7 +149,11 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
 				if (unit.properties.facility !== "base" && unit.getFuel() <= 0) {
 					// unit crashes
 					// (has to be done here cause eagle copters consume 0 fuel per turn, but still crash if they start turn at 0 fuel)
-					unit.remove();
+					const removeResult = unit.remove();
+
+					if (removeResult.isErr()) {
+						return err(removeResult.error);
+					}
 				}
 			}
 
@@ -139,10 +161,10 @@ export const applyPassTurnEvent: ApplyEvent<PassTurnEvent> = (match, event) => {
 		}
 	}
 
-	for (const team of match.teams) {
-		// TODO improve this. maybe later. not prioritary
-		team.vision?.recalculateVision(team.getUnits());
-	}
+	// TODO improve this. maybe later. not priority
+	return Result.combine(
+		match.teams.map((team) => team.vision?.recalculateVision(team.getUnits()) ?? ok()),
+	).map(() => void 0);
 };
 
 function unwaitUnits(player: PlayerInMatchWrapper): void {

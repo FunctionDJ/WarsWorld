@@ -1,3 +1,5 @@
+import { Result } from "neverthrow";
+import type { TileOutOfBoundsStateError } from "shared/match-logic/logic-errors";
 import type { Tile } from "shared/schemas/tile";
 import type { PlayerInMatch } from "shared/server-match-state";
 import type { Position } from "../schemas/position";
@@ -54,45 +56,52 @@ export class Team {
 		return this.players.some((player) => player.owns(tileOrUnit));
 	}
 
-	canSeeUnitAtPosition(position: Position): boolean {
-		const tile = this.match.getTile(position);
-		const unit = this.match.getUnit(position, "dont-throw");
+	canSeeUnitAtPosition(position: Position): Result<boolean, TileOutOfBoundsStateError> {
+		return this.match.getTile(position).map((tile) => {
+			const unit = this.match.getUnit(position, "dont-throw");
 
-		if (unit === undefined) {
-			return false; // no unit in specified position
-		}
+			if (unit === undefined) {
+				return false; // no unit in specified position
+			}
 
-		if (this.owns(unit)) {
-			return true;
-		}
-
-		if ("playerSlot" in tile && this.owns(tile)) {
-			return true; // on top of allied property
-		}
-
-		// sub or stealth ability
-		if (unit.isHiddenByAbility()) {
-			return unit.getNeighbouringUnits().some((neighbour) => this.owns(neighbour));
-		}
-
-		return this.isPositionVisible(unit.data.position);
-	}
-
-	getEnemyUnitsInVision(): readonly Unit[] {
-		return this.getEnemyUnits().filter((enemy) => {
-			const tile = enemy.getTile();
-
-			// units hidden by ability (sub/stealth) also get revealed on owned properties
-			if ("playerSlot" in tile && this.owns(tile)) {
+			if (this.owns(unit)) {
 				return true;
 			}
 
-			// sub or stealth ability
-			if (enemy.isHiddenByAbility()) {
-				return enemy.getNeighbouringUnits().some((unit) => this.owns(unit));
+			if ("playerSlot" in tile && this.owns(tile)) {
+				return true; // on top of allied property
 			}
 
-			return this.isPositionVisible(enemy.data.position);
+			// sub or stealth ability
+			if (unit.isHiddenByAbility()) {
+				return unit.getNeighbouringUnits().some((neighbour) => this.owns(neighbour));
+			}
+
+			return this.isPositionVisible(unit.data.position);
 		});
+	}
+
+	getEnemyUnitsInVision(): Result<readonly Unit[], TileOutOfBoundsStateError> {
+		const enemyUnitsAndTilesResult = Result.combine(
+			this.getEnemyUnits().map((enemy) => enemy.getTile().map((tile) => ({ enemy, tile }))),
+		);
+
+		return enemyUnitsAndTilesResult.map((enemyUnitsAndTiles) =>
+			enemyUnitsAndTiles
+				.filter(({ enemy, tile }) => {
+					// units hidden by ability (sub/stealth) also get revealed on owned properties
+					if ("playerSlot" in tile && this.owns(tile)) {
+						return true;
+					}
+
+					// sub or stealth ability
+					if (enemy.isHiddenByAbility()) {
+						return enemy.getNeighbouringUnits().some((unit) => this.owns(unit));
+					}
+
+					return this.isPositionVisible(enemy.data.position);
+				})
+				.map(({ enemy }) => enemy),
+		);
 	}
 }

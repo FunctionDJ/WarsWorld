@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const andyAW1: COProperties = {
@@ -12,6 +13,8 @@ export const andyAW1: COProperties = {
 				for (const unit of player.getUnits()) {
 					unit.heal(2);
 				}
+
+				return ok();
 			},
 		},
 	},

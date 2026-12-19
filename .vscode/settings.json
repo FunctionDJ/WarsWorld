@@ -22,7 +22,9 @@
 	// eslint-plugin-prettier in eslint.config.ts is important to make sure we use tabs and stuff
 	// but when using the VSCode ESLint extension, issues reported by this rule would be very annoying
 	// and they would get fixed on save anyway, so we turn it off for the extension only.
-	"eslint.rules.customizations": [{ "rule": "prettier/prettier", "severity": "off" }],
+	"eslint.rules.customizations": [
+		{ "rule": "prettier/prettier", "severity": "off", "unsavedOnly": true }
+	],
 	"fallow.configPath": ".config/fallow.json",
 	"chat.tools.terminal.autoApprove": {
 		"/^bunx tsc --noEmit$/": {
@@ -86,7 +88,8 @@
 		"^@tanstack",
 		"^http$",
 		"^util$",
-		"^fs"
+		"^fs",
+		"^assert"
 	],
 	"js/ts.preferences.includePackageJsonAutoImports": "off",
 	"search.exclude": {
@@ -120,5 +123,6 @@
 		"src/generated/**": true,
 		"generated/prisma": true,
 		"generated/**": true
-	}
+	},
+	"typescript.native-preview.tsdk": "/home/function/git/WarsWorld/node_modules/@typescript/native-preview"
 }

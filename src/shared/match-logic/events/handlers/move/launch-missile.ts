@@ -1,5 +1,10 @@
-import { DispatchableError, InvalidStateError } from "shared/errors";
+import { ok, type Result } from "neverthrow";
 import type { LaunchMissileEvent } from "shared/events";
+import {
+	illegalActionError,
+	invalidStateError,
+	type InvalidStateError,
+} from "shared/match-logic/logic-errors";
 import type { LaunchMissileAction } from "shared/schemas/action";
 import type { Position } from "shared/schemas/position";
 import type { MatchWrapper } from "shared/wrappers/match";
@@ -12,37 +17,41 @@ export const launchMissileActionToEvent: SubActionToEvent<LaunchMissileAction> =
 ) => {
 	const player = match.getCurrentTurnPlayer();
 	const unit = match.getUnit(fromPosition);
-	player.ownsOrThrow(unit);
 
-	const tile = match.getTile(fromPosition);
+	return player
+		.withOwned(unit)
+		.andThen(() => match.map.withInBounds(action.targetPosition))
+		.andThen(() => match.getTile(fromPosition))
+		.andThen((tile) => {
+			if (tile.type !== "unusedSilo") {
+				return illegalActionError("This tile is not a missile silo");
+			}
 
-	if (tile.type !== "unusedSilo") {
-		throw new DispatchableError("This tile is not a missile silo");
-	}
+			if (unit.data.type !== "infantry" && unit.data.type !== "mech") {
+				return illegalActionError("Trying to launch a missile with a non valid unit type");
+			}
 
-	if (unit.data.type !== "infantry" && unit.data.type !== "mech") {
-		throw new DispatchableError("Trying to launch a missile with a non valid unit type");
-	}
-
-	match.map.throwIfOutOfBounds(action.targetPosition);
-
-	return action;
+			return ok(action);
+		});
 };
 
 export const applyLaunchMissileEvent = (
 	match: MatchWrapper,
 	event: LaunchMissileEvent,
 	fromPosition: Position,
-): void => {
-	if (match.getTile(fromPosition).type !== "unusedSilo") {
-		throw new InvalidStateError("This tile is not a missile silo");
-	}
+): Result<void, InvalidStateError> =>
+	match.getTile(fromPosition).andThen((tile) => {
+		if (tile.type !== "unusedSilo") {
+			return invalidStateError("This tile is not a missile silo");
+		}
 
-	// [missing-implementation] remove unusedSilo from match changeable/positionedTiles
+		// [missing-implementation] remove unusedSilo from match changeable/positionedTiles
 
-	match.damageUntil1HPInRadius({
-		radius: 2,
-		visualHpAmount: 3,
-		epicenter: event.targetPosition,
+		match.damageUntil1HPInRadius({
+			radius: 2,
+			visualHpAmount: 3,
+			epicenter: event.targetPosition,
+		});
+
+		return ok();
 	});
-};

@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const drakeAW1: COProperties = {
@@ -9,18 +10,24 @@ export const drakeAW1: COProperties = {
 		hooks: {
 			movementPoints: (value, unit) => {
 				if (unit.properties.facility === "port") {
-					return value + 1;
+					return ok(value + 1);
 				}
+
+				return ok(value);
 			},
 			terrainStars: (value, { defender }) => {
 				if (defender.properties.facility === "port") {
-					return value + 2;
+					return ok(value + 2);
 				}
+
+				return ok(value);
 			},
 			attack: ({ attacker }) => {
 				if (attacker.properties.facility === "airport") {
-					return 80;
+					return ok(80);
 				}
+
+				return ok();
 			},
 		},
 	},
@@ -31,9 +38,12 @@ export const drakeAW1: COProperties = {
 			stars: 4,
 			instantEffect(player) {
 				const enemyUnits = player.team.getEnemyUnits();
+
 				for (const unit of enemyUnits) {
 					unit.damageUntil1HP(1);
 				}
+
+				return ok();
 			},
 		},
 	},

@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const sonjaAW1: COProperties = {
@@ -8,9 +9,9 @@ export const sonjaAW1: COProperties = {
 			"Units have 1 additional vision range (during FOW), their stats are hidden to the enemies, and have 25% good luck (instead of 10%) and 15% bad luck (instead of 0%).",
 		hooks: {
 			// hidden stats is a special case
-			maxGoodLuck: () => 25,
-			maxBadLuck: () => 15,
-			vision: (value) => value + 1,
+			maxGoodLuck: () => ok(25),
+			maxBadLuck: () => ok(15),
+			// vision handled in unit class
 		},
 	},
 	powers: {
@@ -21,7 +22,7 @@ export const sonjaAW1: COProperties = {
 			stars: 3,
 			hooks: {
 				// woods and reefs handled in vision wrapper
-				vision: (value) => value + 3,
+				// vision handled in unit class
 			},
 		},
 	},

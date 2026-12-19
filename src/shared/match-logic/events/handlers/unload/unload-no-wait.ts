@@ -1,36 +1,49 @@
-import { DispatchableError } from "shared/errors";
+import { ok, type Result } from "neverthrow";
 import type { UnloadNoWaitEvent } from "shared/events";
-import { UnloadPositionError } from "shared/match-logic/logic-errors";
+import {
+	illegalActionError,
+	unloadPositionError,
+	type IllegalActionError,
+	type InvalidStateError,
+} from "shared/match-logic/logic-errors";
 import type { UnloadNoWaitAction } from "shared/schemas/action";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { MainActionToEvent } from "../../handler-types";
 
-export const unloadNoWaitActionToEvent: MainActionToEvent<UnloadNoWaitAction> = (match, action) => {
+export const unloadNoWaitActionToEvent: MainActionToEvent<UnloadNoWaitAction> = (
+	match,
+	action,
+): Result<UnloadNoWaitEvent, IllegalActionError> => {
 	const player = match.getCurrentTurnPlayer();
 
 	if (player.getVersionProperties().unloadOnlyAfterMove) {
-		throw new DispatchableError("This type of unload is illegal in this version/setting");
+		return illegalActionError("This type of unload is illegal in this version/setting");
 	}
 
 	const transportUnit = match.getUnit(action.transportPosition);
-	player.ownsOrThrow(transportUnit);
-
-	if (!transportUnit.isTransport()) {
-		throw new DispatchableError("Trying to unload from a unit that can't load units");
-	}
-
 	const unloadPosition = action.transportPosition.addDirection(action.unloads.direction);
 
-	match.map.throwIfOutOfBounds(unloadPosition);
-
-	if (!transportUnit.getLoadedUnit(action.unloads.slot).canMoveTo(unloadPosition)) {
-		throw new UnloadPositionError();
-	}
-
-	return action;
+	return player
+		.withOwned(transportUnit)
+		.andThen(() =>
+			transportUnit
+				.getLoadedUnit(action.unloads.slot)
+				.mapErr(
+					() => illegalActionError("Trying to unload from a unit that can't load units").error,
+				),
+		)
+		.andThen((loadedUnit) =>
+			loadedUnit
+				.canMoveTo(unloadPosition)
+				.mapErr(() => illegalActionError("Trying to unload to an invalid position").error),
+		)
+		.andThen((canMoveTo) => (canMoveTo ? ok(action) : unloadPositionError()));
 };
 
-export const applyUnloadNoWaitEvent = (match: MatchWrapper, event: UnloadNoWaitEvent): void => {
+export const applyUnloadNoWaitEvent = (
+	match: MatchWrapper,
+	event: UnloadNoWaitEvent,
+): Result<void, InvalidStateError> => {
 	const unit = match.getUnit(event.transportPosition);
-	unit.unload({ slot: event.unloads.slot, direction: event.unloads.direction });
+	return unit.unload({ slot: event.unloads.slot, direction: event.unloads.direction });
 };

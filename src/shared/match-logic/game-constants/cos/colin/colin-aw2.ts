@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const colinAW2: COProperties = {
@@ -7,7 +8,7 @@ export const colinAW2: COProperties = {
 		description: "Units cost 20% less to build, but have -10% firepower.",
 		hooks: {
 			buildCost: (value) => value * 0.8,
-			attack: () => 90,
+			attack: () => ok(90),
 		},
 	},
 	powers: {
@@ -17,6 +18,7 @@ export const colinAW2: COProperties = {
 			stars: 2,
 			instantEffect: (player) => {
 				player.data.funds = player.data.funds * 1.5;
+				return ok();
 			},
 		},
 		superCOPower: {
@@ -26,7 +28,7 @@ export const colinAW2: COProperties = {
 			hooks: {
 				attack({ attacker }) {
 					const attackBonusPercent = Math.floor(attacker.player.data.funds / 300);
-					return 100 + attackBonusPercent;
+					return ok(100 + attackBonusPercent);
 				},
 			},
 		},

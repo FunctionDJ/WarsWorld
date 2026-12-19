@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 import { getTerrainDefenseStars } from "../../terrain-properties";
 
@@ -8,10 +9,11 @@ export const lashAW2: COProperties = {
 		description: "Units gain 10% firepower per terrain star (air units don't get terrain stars).",
 		hooks: {
 			attack({ attacker }) {
-				if (attacker.properties.facility !== "airport") {
-					const terrainStars = getTerrainDefenseStars(attacker.getTile().type);
-					return 100 + 10 * terrainStars;
+				if (attacker.properties.facility === "airport") {
+					return ok();
 				}
+
+				return attacker.getTile().map((tile) => 100 + 10 * getTerrainDefenseStars(tile.type));
 			},
 		},
 	},
@@ -23,8 +25,10 @@ export const lashAW2: COProperties = {
 			hooks: {
 				movementCost: (_value, unit) => {
 					if (unit.player.match.getCurrentWeather() !== "snow") {
-						return 1;
+						return ok(1);
 					}
+
+					return ok();
 				},
 			},
 		},
@@ -36,18 +40,21 @@ export const lashAW2: COProperties = {
 			hooks: {
 				// [improvement] if lash is the only CO using terrainStars hooks, maybe just inline it?
 				// also check for the other hook types.
-				terrainStars: (v) => v * 2,
+				terrainStars: (v) => ok(v * 2),
 				movementCost: (_value, unit) => {
 					if (unit.player.match.getCurrentWeather() !== "snow") {
-						return 1;
+						return ok(1);
 					}
+
+					return ok();
 				},
 				// needs a "redefinition" because bonus terrain stars is calculated after the firepower bonuses
 				attack({ attacker }) {
-					if (attacker.properties.facility !== "airport") {
-						const terrainStars = getTerrainDefenseStars(attacker.getTile().type);
-						return 100 + 20 * terrainStars;
+					if (attacker.properties.facility === "airport") {
+						return ok();
 					}
+
+					return attacker.getTile().map((tile) => 100 + 20 * getTerrainDefenseStars(tile.type));
 				},
 			},
 		},

@@ -1,9 +1,12 @@
 import react from "@eslint-react/eslint-plugin";
 import eslint from "@eslint/js";
 import * as nextPlugin from "@next/eslint-plugin-next";
+import neverthrow from "@ninoseki/eslint-plugin-neverthrow";
+import stylistic from "@stylistic/eslint-plugin";
 import tanstackQuery from "@tanstack/eslint-plugin-query";
 import * as deMorganBooleanLogic from "eslint-plugin-de-morgan";
 import * as importX from "eslint-plugin-import-x";
+import { jsdoc } from "eslint-plugin-jsdoc";
 import prettier from "eslint-plugin-prettier/recommended";
 import reactCompilerPlugin from "eslint-plugin-react-compiler";
 import reactRefreshPlugin from "eslint-plugin-react-refresh";
@@ -30,6 +33,8 @@ const banNonSharedPattern = {
 	allowTypeImports: true,
 };
 
+const padded = ["if", "const", "let", "expression", "return", "break"];
+
 export default defineConfig([
 	globalIgnores([
 		".next/**",
@@ -37,6 +42,9 @@ export default defineConfig([
 		"src/pixi/**/*.*", // TODO temporarily
 		"src/frontend/**", // TODO temporarily
 	]),
+	jsdoc({
+		config: "flat/recommended-typescript",
+	}),
 	eslint.configs.recommended,
 	importX.flatConfigs.recommended,
 	importX.flatConfigs.typescript,
@@ -54,6 +62,8 @@ export default defineConfig([
 		plugins: {
 			local,
 			"@next/next": nextPlugin,
+			neverthrow,
+			"@stylistic": stylistic,
 		},
 		settings: {
 			react: {
@@ -78,7 +88,48 @@ export default defineConfig([
 			...nextPlugin.configs["core-web-vitals"].rules,
 			...nextPlugin.configs.recommended.rules,
 			curly: "error",
+			"arrow-body-style": ["error", "as-needed"],
 			"unicorn/no-null": "error",
+
+			"neverthrow/must-use-result": "error",
+
+			// excessive jsdoc rules / redundant with typescript
+			"jsdoc/require-jsdoc": [
+				"warn",
+				{
+					require: {
+						ArrowFunctionExpression: false,
+						ClassDeclaration: false,
+						ClassExpression: false,
+						FunctionDeclaration: false,
+						FunctionExpression: false,
+						MethodDefinition: false,
+					},
+					contexts: [
+						"FunctionDeclaration:has(ThrowStatement)",
+						"FunctionExpression:has(ThrowStatement)",
+						"ArrowFunctionExpression:has(ThrowStatement)",
+					],
+				},
+			],
+			"jsdoc/require-param": "off",
+			"jsdoc/require-returns": "off",
+			"jsdoc/check-param-names": "off",
+			"jsdoc/tag-lines": "off",
+			"jsdoc/require-throws": "error",
+
+			// [upstream] https://github.com/supermacro/neverthrow/issues/675
+			"@typescript-eslint/no-invalid-void-type": "off",
+
+			// defines padding around blocks
+			"@stylistic/padding-line-between-statements": [
+				"warn",
+				{ blankLine: "always", prev: padded, next: "block" },
+				{ blankLine: "always", prev: "block", next: padded },
+				{ blankLine: "always", prev: padded, next: "block-like" },
+				{ blankLine: "always", prev: "block-like", next: padded },
+			],
+
 			"@typescript-eslint/no-non-null-assertion": "off",
 			"@typescript-eslint/explicit-function-return-type": "warn",
 			"@typescript-eslint/explicit-module-boundary-types": "warn",
@@ -128,6 +179,10 @@ export default defineConfig([
 				{
 					selector: "TSFunctionType > TSTypeAnnotation > TSArrayType",
 					message: "Return readonly T[] instead of T[]",
+				},
+				{
+					selector: "ThrowStatement",
+					message: "Use neverthrow package",
 				},
 			],
 			"max-lines": "warn",

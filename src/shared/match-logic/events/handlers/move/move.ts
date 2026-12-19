@@ -1,5 +1,13 @@
-import { DispatchableError } from "shared/errors";
+import { err, ok, type Result } from "neverthrow";
 import type { MoveEventWithoutSubEvent, MoveEventWithSubEvent } from "shared/events";
+import {
+	illegalActionError,
+	notOwnedStateError,
+	outOfBoundsActionError,
+	type IllegalActionError,
+	type TileOutOfBoundsStateError,
+	type WWError,
+} from "shared/match-logic/logic-errors";
 import type { MoveAction } from "shared/schemas/action";
 import { Path } from "shared/schemas/path";
 import {
@@ -19,21 +27,22 @@ import { loadUnitInto } from "./load-unit-into";
 export const moveActionToEvent = (
 	match: RO<MatchWrapper>,
 	action: MoveAction,
-): MoveEventWithoutSubEvent => {
+): Result<MoveEventWithoutSubEvent, WWError> => {
 	if (action.path.len() === 0) {
-		throw new DispatchableError("Move action path must have at least one position");
+		return illegalActionError("Move action path must have at least one position");
 	}
 
 	const unitPosition = action.path.at(0);
 	const path = action.path.tail();
 	const player = match.getCurrentTurnPlayer();
 	const unit = match.getUnit(unitPosition);
-	player.ownsOrThrow(unit);
 
-	console.log("Unit trying to move:", unit.data);
+	if (!player.owns(unit)) {
+		return notOwnedStateError();
+	}
 
 	if (!unit.data.isReady) {
-		throw new DispatchableError("Trying to move a waited unit");
+		return illegalActionError("Trying to move a waited unit");
 	}
 
 	const result: MoveEventWithoutSubEvent = {
@@ -44,23 +53,31 @@ export const moveActionToEvent = (
 
 	// Unit is waiting in-place if it's path is only the starting tile
 	if (action.path.len() === 1) {
-		return {
+		return ok({
 			...result,
 			path: new Path([unitPosition]),
-		};
+		});
 	}
 
 	if (unit.getFuel() < path.len()) {
 		// TODO isn't there AWDS weather or something that makes units burn >1 fuel per tile?
-		throw new DispatchableError("Not enough fuel for this move");
+		return illegalActionError("Not enough fuel for this move");
 	}
 
 	for (let pathIndex = 0; pathIndex < action.path.len(); ++pathIndex) {
 		const position = action.path.at(pathIndex);
 
-		match.map.throwIfOutOfBounds(position);
+		if (match.map.isOutOfBounds(position)) {
+			return outOfBoundsActionError();
+		}
 
-		let moveCost = unit.getMovementCost(position);
+		const moveCostResult = unit.getMovementCost(position);
+
+		if (moveCostResult.isErr()) {
+			return err(moveCostResult.error);
+		}
+
+		let moveCost = moveCostResult.value;
 
 		// It costs 0 points to move out of starting tile, our path[0] is the starting tile so we should not count it for movement
 		if (pathIndex === 0) {
@@ -70,7 +87,7 @@ export const moveActionToEvent = (
 		const definedMoveCost = throwIfUndefined(moveCost, "Can't move to a desired position");
 
 		if (result.path.contains(position)) {
-			throw new DispatchableError("The given path passes through the same position twice");
+			return illegalActionError("The given path passes through the same position twice");
 		}
 
 		const unitInPosition = match.getUnit(position, "dont-throw");
@@ -80,61 +97,76 @@ export const moveActionToEvent = (
 			break;
 		}
 
-		if (definedMoveCost > unit.getMovementPoints()) {
-			throw new DispatchableError("Using more move points than available");
+		const movementPointsResult = unit.getMovementPoints();
+
+		if (movementPointsResult.isErr()) {
+			return err(movementPointsResult.error);
+		}
+
+		if (definedMoveCost > movementPointsResult.value) {
+			return illegalActionError("Using more move points than available");
 		}
 
 		if (
 			pathIndex === action.path.len() - 1 &&
 			unitInPosition?.data.playerSlot === unit.data.playerSlot
 		) {
-			throwIfCantMoveIntoUnit(unit, unitInPosition);
+			return throwIfCantMoveIntoUnit(unit, unitInPosition).andThen(() => {
+				if (unitInPosition.data.type === unit.data.type) {
+					// join, calculate gained funds
+					const newVisualHP = unit.getVisualHP() + unitInPosition.getVisualHP();
 
-			if (unitInPosition.data.type === unit.data.type) {
-				// join, calculate gained funds
-				const newVisualHP = unit.getVisualHP() + unitInPosition.getVisualHP();
-
-				if (newVisualHP > 10) {
-					result.fundsGained = (unit.getBuildCost() / 10) * (newVisualHP - 10);
+					if (newVisualHP > 10) {
+						const buildCost = unit.getBuildCost();
+						result.fundsGained = (buildCost / 10) * (newVisualHP - 10);
+					}
 				}
-			}
+
+				return ok({
+					...result,
+					path: result.path.with(action.path.at(pathIndex)),
+				});
+			});
 		}
 
-		return {
+		return ok({
 			...result,
 			path: result.path.with(action.path.at(pathIndex)),
-		};
+		});
 	}
 
-	return result;
+	return ok(result);
 };
 
-export const throwIfCantMoveIntoUnit = (unit: RO<Unit>, unitInPosition: RO<Unit>): void => {
+export const throwIfCantMoveIntoUnit = (
+	unit: RO<Unit>,
+	unitInPosition: RO<Unit>,
+): Result<void, IllegalActionError> => {
 	if (unitInPosition.data.type === unit.data.type) {
 		// trying to join (same unit type)
 		// join logic: if neither unit has loaded units, and the unit at join destination is not 10 hp
 		if (unitInPosition.getVisualHP() === 10) {
-			throw new DispatchableError("Trying to join into a unit at full hp");
+			return illegalActionError("Trying to join into a unit at full hp");
 		}
 
 		if ("loadedUnit" in unitInPosition.data && unitInPosition.data.loadedUnit !== undefined) {
-			throw new DispatchableError("Trying to join into a unit that has a loaded unit");
+			return illegalActionError("Trying to join into a unit that has a loaded unit");
 		}
 
 		if ("loadedUnit" in unit && unit.loadedUnit !== undefined) {
-			throw new DispatchableError("Trying to join while having a unit loaded");
+			return illegalActionError("Trying to join while having a unit loaded");
 		}
 	} else {
 		// trying to load (different unit type)
 		if (!("loadedUnit" in unitInPosition.data)) {
-			throw new DispatchableError("Move action ending position is overlapping with an allied unit");
+			return illegalActionError("Move action ending position is overlapping with an allied unit");
 		}
 
 		if (
 			unitInPosition.data.loadedUnit !== undefined &&
 			(!("loadedUnit2" in unitInPosition.data) || unitInPosition.data.loadedUnit2 !== undefined)
 		) {
-			throw new DispatchableError("Transport already occupied");
+			return illegalActionError("Transport already occupied");
 		}
 
 		// check if unit can go into that transport
@@ -150,34 +182,36 @@ export const throwIfCantMoveIntoUnit = (unit: RO<Unit>, unitInPosition: RO<Unit>
 				 */
 
 				if (!unit.isInfantryOrMech()) {
-					throw new DispatchableError("Can't load non-soldier in apc / transport / black boat");
+					return illegalActionError("Can't load non-soldier in apc / transport / black boat");
 				}
 
 				break;
 			}
 			case "lander": {
 				if (!landerLoadedUnitSchema.safeParse(unit.data).success) {
-					throw new DispatchableError("Can't load non-land unit to lander");
+					return illegalActionError("Can't load non-land unit to lander");
 				}
 
 				break;
 			}
 			case "cruiser": {
 				if (!cruiserLoadedUnitSchema.safeParse(unit.data).success) {
-					throw new DispatchableError("Can't load non-copter in cruiser");
+					return illegalActionError("Can't load non-copter in cruiser");
 				}
 
 				break;
 			}
 			case "carrier": {
 				if (!carrierLoadedUnitSchema.safeParse(unit.data).success) {
-					throw new DispatchableError("Can't load non-air unit to carrier");
+					return illegalActionError("Can't load non-air unit to carrier");
 				}
 
 				break;
 			}
 		}
 	}
+
+	return ok();
 };
 
 const getOneTileFuelCost = (match: RO<MatchWrapper>, unit: RO<Unit>): number => {
@@ -194,10 +228,13 @@ const getOneTileFuelCost = (match: RO<MatchWrapper>, unit: RO<Unit>): number => 
 	return 1;
 };
 
-export const applyMoveEvent = (match: MatchWrapper, event: RO<MoveEventWithoutSubEvent>): void => {
+export const applyMoveEvent = (
+	match: MatchWrapper,
+	event: RO<MoveEventWithoutSubEvent>,
+): Result<void, WWError> => {
 	// check if unit is moving or just standing still
 	if (event.path.len() <= 1) {
-		return;
+		return ok();
 	}
 
 	const unit = match.getUnit(event.path.at(0));
@@ -216,40 +253,62 @@ export const applyMoveEvent = (match: MatchWrapper, event: RO<MoveEventWithoutSu
 	if (unitAtDestination === undefined) {
 		// just walk lmao
 		unit.data.position = event.path.at("last");
-		return;
+		return ok();
 	}
 
 	if (unit.data.type !== unitAtDestination.data.type) {
 		// load
 		loadUnitInto(unit.data, unitAtDestination.data);
-		unit.remove();
-		return;
+		return unit.remove();
 	}
 
 	// join (hp, fuel, ammo, (keep capture points))
 
 	unitAtDestination.setFuel(unit.getFuel() + unitAtDestination.getFuel());
 	unit.player.data.funds += event.fundsGained ?? 0;
-	unitAtDestination.setHp(unit.getVisualHP() + unitAtDestination.getVisualHP() * 10); // yes, this "generates" hp, but it's how it works in game
+
+	const setHPResult = unitAtDestination.setHp(
+		// yes, this "generates" hp, but it's how it works in game
+		unit.getVisualHP() + unitAtDestination.getVisualHP() * 10,
+	);
+
+	if (setHPResult.isErr()) {
+		return err(setHPResult.error);
+	}
+
 	unitAtDestination.setAmmo((unit.getAmmo() ?? 0) + (unitAtDestination.getAmmo() ?? 0));
-	unit.remove();
+	return unit.remove();
 };
 
 /**
  * Call this AFTER creating the sub event but BEFORE applying it
  */
-export const updateMoveVision = (match: MatchWrapper, event: RO<MoveEventWithSubEvent>): void => {
+export const updateMoveVision = (
+	match: MatchWrapper,
+	event: RO<MoveEventWithSubEvent>,
+): Result<void, TileOutOfBoundsStateError> => {
 	if (event.path.len() < 2) {
 		// if didn't move no vision change
-		return;
+		return ok();
 	}
 
 	const movedUnit = match.getUnit(event.path.at("last"));
 
 	movedUnit.data.position = event.path.at(0); // temporarily revert position
-	movedUnit.player.team.vision?.removeUnitVision(movedUnit); // remove vision from previous position
+	const removeVisionResult = movedUnit.player.team.vision?.removeUnitVision(movedUnit); // remove vision from previous position
+
+	if (removeVisionResult?.isErr() === true) {
+		return err(removeVisionResult.error);
+	}
+
 	movedUnit.data.position = event.path.at("last"); // revert the reversion (xd)
-	movedUnit.player.team.vision?.addUnitVision(movedUnit); // add vision from new position
+	const addVisionResult = movedUnit.player.team.vision?.addUnitVision(movedUnit); // add vision from new position
+
+	if (addVisionResult?.isErr() === true) {
+		return err(addVisionResult.error);
+	}
+
+	return ok();
 
 	/*
   Small side note: attack event works fine with this if the attacker dies, since

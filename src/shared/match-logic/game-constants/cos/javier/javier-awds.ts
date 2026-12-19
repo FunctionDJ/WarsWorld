@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const javierAWDS: COProperties = {
@@ -10,7 +11,7 @@ export const javierAWDS: COProperties = {
 			defense({ attacker, defender }) {
 				const bonusFromIndirectAttacks = attacker.isIndirect() ? 20 : 0;
 
-				return 100 + defender.player.getCommtowerAttackBoost() + bonusFromIndirectAttacks;
+				return ok(100 + defender.player.getCommtowerAttackBoost() + bonusFromIndirectAttacks);
 			},
 		},
 	},
@@ -24,10 +25,10 @@ export const javierAWDS: COProperties = {
 				defense({ attacker, defender }) {
 					const bonusFromIndirectAttacks = attacker.isIndirect() ? 40 : 0;
 
-					return 100 + defender.player.getCommtowerAttackBoost() * 2 + bonusFromIndirectAttacks;
+					return ok(100 + defender.player.getCommtowerAttackBoost() * 2 + bonusFromIndirectAttacks);
 				},
 				attack({ attacker }) {
-					return 100 + attacker.player.getCommtowerAttackBoost(); // one boost is already applied automatically by default
+					return ok(100 + attacker.player.getCommtowerAttackBoost()); // one boost is already applied automatically by default
 				},
 			},
 		},
@@ -40,10 +41,10 @@ export const javierAWDS: COProperties = {
 				defense({ attacker, defender }) {
 					const bonusFromIndirectAttacks = attacker.isIndirect() ? 60 : 0;
 
-					return 100 + defender.player.getCommtowerAttackBoost() * 3 + bonusFromIndirectAttacks;
+					return ok(100 + defender.player.getCommtowerAttackBoost() * 3 + bonusFromIndirectAttacks);
 				},
 				attack({ attacker }) {
-					return 100 + attacker.player.getCommtowerAttackBoost() * 2;
+					return ok(100 + attacker.player.getCommtowerAttackBoost() * 2);
 				},
 			},
 		},

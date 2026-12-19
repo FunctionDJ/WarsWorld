@@ -1,3 +1,4 @@
+import { err, ok, type Result } from "neverthrow";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,33 +41,41 @@ for (const nation of nations) {
 	// fetch sprites
 	const allSprites = await getAllSprites(nation);
 	// generate frames and spritesheet image
-	const { frames, spriteSheetImage } = await genFramesAndSpriteSheetImage(nation, allSprites);
+	const { frames, spriteSheetImage } = await genFramesAndSpriteSheetImage(
+		nation,
+		allSprites._unsafeUnwrap(),
+	);
 	// fetch animations map
-	const animations = fetchAnimations(allSprites);
+	const animations = fetchAnimations(allSprites._unsafeUnwrap());
 
 	// write WebP files
 	await spriteSheetImage
 		.composite(
-			Object.entries(frames).map(([key, { frame }]) => {
-				const [source, name] = key.split(".");
+			Object.entries(frames).map(
+				/**
+				 * @throws {Error}
+				 */
+				([key, { frame }]) => {
+					const [source, name] = key.split(".");
 
-				if (source !== "map" && source !== "unit") {
-					throw new Error(
-						`can't handle this frame key for compositing the file, source: ${String(source)}`,
+					if (source !== "map" && source !== "unit") {
+						throw new Error(
+							`can't handle this frame key for compositing the file, source: ${String(source)}`,
+						);
+					}
+
+					const definedName = throwIfUndefined(
+						name,
+						`can't handle this frame key for compositing the file, name is undefined`,
 					);
-				}
 
-				const definedName = throwIfUndefined(
-					name,
-					`can't handle this frame key for compositing the file, name is undefined`,
-				);
-
-				return {
-					input: getTexturePath(source, nation, definedName + ".png"),
-					left: frame.x,
-					top: frame.y,
-				};
-			}),
+					return {
+						input: getTexturePath(source, nation, definedName + ".png"),
+						left: frame.x,
+						top: frame.y,
+					};
+				},
+			),
 		)
 		.toFile(path.resolve(__dirname, outputPath, `${nation}.webp`));
 
@@ -93,7 +102,7 @@ function getTexturePath(spriteType: SpriteType, spriteNation: string, spriteName
 	);
 }
 
-async function getAllSprites(nation: string): Promise<Sprite[]> {
+async function getAllSprites(nation: string): Promise<Result<Sprite[], Error>> {
 	/**
 	 * Returns an array with the paths of all sprites
 	 * For example, if we find AWBW-Replay-Player/AWBWApp.Resources/Textures/Units/OrangeStar/APC_MSide-2.png,
@@ -109,10 +118,10 @@ async function getAllSprites(nation: string): Promise<Sprite[]> {
 	}
 
 	if (allSprites.length === 0) {
-		throw new Error("No input - spritesheet would be empty.");
+		return err(new Error("No input - spritesheet would be empty."));
 	}
 
-	return allSprites;
+	return ok(allSprites);
 }
 
 async function genFramesAndSpriteSheetImage(

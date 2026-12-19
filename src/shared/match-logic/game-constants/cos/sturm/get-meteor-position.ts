@@ -20,7 +20,8 @@ const getUnitValueMeteorPosition = (
 			}
 
 			if (unit.data.position.getDistance(enemyUnit.data.position) <= 2) {
-				const thisUnitValue = (unit.getBuildCost() / 10) * Math.min(damage, unit.getVisualHP());
+				const buildCost = unit.getBuildCost();
+				const thisUnitValue = (buildCost / 10) * Math.min(damage, unit.getVisualHP());
 
 				if (unit.player.team.index === sturmPlayer.team.index) {
 					unitValue -= thisUnitValue;
@@ -57,7 +58,8 @@ const getIndirectsMeteorPosition = (
 			}
 
 			if (unit.data.position.getDistance(enemyUnit.data.position) <= 2) {
-				let thisUnitValue = (unit.getBuildCost() / 10) * Math.min(damage, unit.getVisualHP());
+				const buildCost = unit.getBuildCost();
+				let thisUnitValue = (buildCost / 10) * Math.min(damage, unit.getVisualHP());
 
 				// duplicate value if unit is an indirect
 				// (idk if it only counts for enemy units or for all units)
@@ -117,6 +119,7 @@ const getMostHPMeteorPosition = (
 
 	return bestPosition;
 };
+
 export const getRandomMeteorPosition = (
 	sturmPlayer: RO<PlayerInMatchWrapper>,
 	damage: number,

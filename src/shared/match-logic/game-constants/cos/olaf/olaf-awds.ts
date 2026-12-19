@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const olafAWDS: COProperties = {
@@ -9,8 +10,10 @@ export const olafAWDS: COProperties = {
 			// in AWDS, olaf d2d is that units ignore fuel extra consumption during snow
 			attack: ({ attacker }) => {
 				if (attacker.player.match.getCurrentWeather() === "snow") {
-					return 120;
+					return ok(120);
 				}
+
+				return ok();
 			},
 		},
 	},
@@ -21,6 +24,7 @@ export const olafAWDS: COProperties = {
 			stars: 3,
 			instantEffect(player) {
 				player.match.setWeather("snow", 2);
+				return ok();
 			},
 		},
 		superCOPower: {
@@ -33,6 +37,7 @@ export const olafAWDS: COProperties = {
 				}
 
 				player.match.setWeather("snow", 2);
+				return ok();
 			},
 		},
 	},

@@ -1,4 +1,6 @@
+import { ok } from "neverthrow";
 import { arrayAtOrThrow } from "shared/array-utilities";
+import { illegalActionError } from "shared/match-logic/logic-errors";
 import type { COProperties } from "../../../co";
 import { getRandomMeteorPosition } from "./get-meteor-position";
 
@@ -11,11 +13,13 @@ export const sturmAW1Campaign: COProperties = {
 		hooks: {
 			movementCost: (_value, unit) => {
 				if (unit.player.match.getCurrentWeather() !== "snow") {
-					return 1;
+					return ok(1);
 				}
+
+				return ok();
 			},
-			attack: () => 130,
-			defense: () => 80,
+			attack: () => ok(130),
+			defense: () => ok(80),
 		},
 	},
 	powers: {
@@ -27,7 +31,7 @@ export const sturmAW1Campaign: COProperties = {
 			calculatePositions: (player) => [getRandomMeteorPosition(player, 8, true)],
 			instantEffect(player, positions) {
 				if (positions?.length !== 1) {
-					throw new Error("Did not get exactly 1 meteor position");
+					return illegalActionError("Did not get exactly 1 meteor position");
 				}
 
 				player.match.damageUntil1HPInRadius({
@@ -35,9 +39,11 @@ export const sturmAW1Campaign: COProperties = {
 					visualHpAmount: 8,
 					epicenter: arrayAtOrThrow(positions, 0),
 				});
+
+				return ok();
 			},
 			hooks: {
-				attack: () => 140, // and +10% with non-accurate (xdd) passive power boost
+				attack: () => ok(140), // and +10% with non-accurate (xdd) passive power boost
 			},
 		},
 	},

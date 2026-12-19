@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const koalAWDS: COProperties = {
@@ -6,11 +7,8 @@ export const koalAWDS: COProperties = {
 	dayToDay: {
 		description: "Units have +10% firepower on top of roads (air units included).",
 		hooks: {
-			attack: ({ attacker }) => {
-				if (attacker.getTile().type === "road") {
-					return 110;
-				}
-			},
+			attack: ({ attacker }) =>
+				attacker.getTile().map((tile) => (tile.type === "road" ? 110 : undefined)),
 		},
 	},
 	powers: {
@@ -19,12 +17,9 @@ export const koalAWDS: COProperties = {
 			description: "Units gain +1 movement and +10% more firepower on top of roads.",
 			stars: 3,
 			hooks: {
-				attack: ({ attacker }) => {
-					if (attacker.getTile().type === "road") {
-						return 120;
-					}
-				},
-				movementPoints: (points) => points + 1,
+				attack: ({ attacker }) =>
+					attacker.getTile().map((tile) => (tile.type === "road" ? 120 : undefined)),
+				movementPoints: (points) => ok(points + 1),
 			},
 		},
 		superCOPower: {
@@ -32,12 +27,9 @@ export const koalAWDS: COProperties = {
 			description: "Units gain +2 movement and +20% more firepower on top of roads.",
 			stars: 5,
 			hooks: {
-				attack: ({ attacker }) => {
-					if (attacker.getTile().type === "road") {
-						return 130;
-					}
-				},
-				movementPoints: (points) => points + 2,
+				attack: ({ attacker }) =>
+					attacker.getTile().map((tile) => (tile.type === "road" ? 130 : undefined)),
+				movementPoints: (points) => ok(points + 2),
 			},
 		},
 	},

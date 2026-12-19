@@ -79,7 +79,7 @@ export const actionRouter = router({
 			console.log("Received action:", input);
 
 			/* 1. Move action to event */
-			const mainEventWithoutSubEvent = validateMainActionAndToEvent(match, input);
+			const mainEventWithoutSubEvent = validateMainActionAndToEvent(match, input)._unsafeUnwrap();
 
 			// if there was a trap or join/load, the default subEvent is "wait" (check must be done before moving the unit)
 
@@ -114,7 +114,10 @@ export const actionRouter = router({
 				};
 
 				if (!mainEventWithoutSubEvent.trap && !isJoinOrLoad) {
-					mainEventWithSubEvent.subEvent = validateSubActionAndToEvent(match, input);
+					mainEventWithSubEvent.subEvent = validateSubActionAndToEvent(
+						match,
+						input,
+					)._unsafeUnwrap();
 				}
 
 				/* 4. Sub event to emittable sub events (done inside, first) */
@@ -122,7 +125,7 @@ export const actionRouter = router({
 				emittableEvents = mainEventToEmittables(match, mainEventWithSubEvent);
 
 				/* 6. Update move event vision */
-				updateMoveVision(match, mainEventWithSubEvent);
+				updateMoveVision(match, mainEventWithSubEvent)._unsafeUnwrap();
 
 				/* 7. Apply sub event to match and update sub event vision */
 				applySubEventToMatch(match, mainEventWithSubEvent);
@@ -133,7 +136,7 @@ export const actionRouter = router({
 			}
 
 			/* 8. Update move vision (and add new vision in general to emittable events) */
-			fillDiscoveredUnitsAndProperties(match, emittableEvents);
+			fillDiscoveredUnitsAndProperties(match, emittableEvents)._unsafeUnwrap();
 
 			/* 9. Emit emittable events */
 			// TODO @function either this function gets a list of emittables, or we iterate through them here.

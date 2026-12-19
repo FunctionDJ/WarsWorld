@@ -9,6 +9,9 @@ type WWEmittery = Emittery<{ emittable: Emittable & { teamId: number } }>;
 
 export const emitterMap = new Map<Match["id"], WWEmittery>();
 
+/**
+ * @throws {TRPCError}
+ */
 export const getMatchEmitter = (matchId: Match["id"]): WWEmittery => {
 	const matchEmitter = emitterMap.get(matchId);
 

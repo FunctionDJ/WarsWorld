@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const adderAW2: COProperties = {
@@ -9,7 +10,7 @@ export const adderAW2: COProperties = {
 			description: "All units gain 1 movement.",
 			stars: 2,
 			hooks: {
-				movementPoints: (value) => value + 1,
+				movementPoints: (value) => ok(value + 1),
 			},
 		},
 		superCOPower: {
@@ -17,7 +18,7 @@ export const adderAW2: COProperties = {
 			description: "All units gain 2 movement.",
 			stars: 5,
 			hooks: {
-				movementPoints: (value) => value + 2,
+				movementPoints: (value) => ok(value + 2),
 			},
 		},
 	},

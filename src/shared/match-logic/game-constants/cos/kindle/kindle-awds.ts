@@ -1,3 +1,4 @@
+import { Result } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const kindleAWDS: COProperties = {
@@ -6,11 +7,8 @@ export const kindleAWDS: COProperties = {
 	dayToDay: {
 		description: "Units have +40% firepower on top of properties (air units included).",
 		hooks: {
-			attack: ({ attacker }) => {
-				if ("playerSlot" in attacker.getTile()) {
-					return 140;
-				}
-			},
+			attack: ({ attacker }) =>
+				attacker.getTile().map((tile) => ("playerSlot" in tile ? 140 : undefined)),
 		},
 	},
 	powers: {
@@ -20,18 +18,21 @@ export const kindleAWDS: COProperties = {
 				"Units gain +40% more firepower on top of properties. Enemy units on top of a property lose 3 HP.",
 			stars: 3,
 			instantEffect(player) {
-				for (const unit of player.team.getEnemyUnits()) {
-					if ("playerSlot" in unit.getTile()) {
-						unit.damageUntil1HP(3);
+				const unitsAndTilesResult = Result.combine(
+					player.team.getEnemyUnits().map((unit) => unit.getTile().map((tile) => ({ unit, tile }))),
+				);
+
+				return unitsAndTilesResult.map((unitsAndTiles) => {
+					for (const { unit, tile } of unitsAndTiles) {
+						if ("playerSlot" in tile) {
+							unit.damageUntil1HP(3);
+						}
 					}
-				}
+				});
 			},
 			hooks: {
-				attack: ({ attacker }) => {
-					if ("playerSlot" in attacker.getTile()) {
-						return 180;
-					}
-				},
+				attack: ({ attacker }) =>
+					attacker.getTile().map((tile) => ("playerSlot" in tile ? 180 : undefined)),
 			},
 		},
 		superCOPower: {
@@ -49,7 +50,14 @@ export const kindleAWDS: COProperties = {
 						}
 					}
 
-					return attacker.getTile().type === "city" ? 220 + bonusFirepower : 100 + bonusFirepower;
+					// TODO some conflicting info: AWBW says SCOP is +130% (+bonus
+					// AW fandom wiki says:
+					// "Grants her Units an astounding 90% firepower boost when attacking on properties (from 140%),
+					// making her firepower 230% on all property spaces" (+bonus)
+
+					return attacker
+						.getTile()
+						.map((tile) => ("playerSlot" in tile ? 220 + bonusFirepower : 100 + bonusFirepower));
 				},
 			},
 		},

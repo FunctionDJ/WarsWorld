@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const drakeAW2: COProperties = {
@@ -9,18 +10,24 @@ export const drakeAW2: COProperties = {
 		hooks: {
 			movementPoints: (value, unit) => {
 				if (unit.properties.facility === "port") {
-					return value + 1;
+					return ok(value + 1);
 				}
+
+				return ok();
 			},
 			defense: ({ attacker }) => {
 				if (attacker.properties.facility === "port") {
-					return 110;
+					return ok(110);
 				}
+
+				return ok();
 			},
 			attack: ({ attacker }) => {
 				if (attacker.properties.facility === "airport") {
-					return 70;
+					return ok(70);
 				}
+
+				return ok();
 			},
 		},
 	},
@@ -36,6 +43,8 @@ export const drakeAW2: COProperties = {
 					unit.drainFuel(Math.floor(unit.getFuel() / 2)); // half fuel till 0 and round down
 					unit.damageUntil1HP(1);
 				}
+
+				return ok();
 			},
 		},
 		superCOPower: {
@@ -52,6 +61,7 @@ export const drakeAW2: COProperties = {
 				}
 
 				player.match.setWeather("rain", 1);
+				return ok();
 			},
 		},
 	},

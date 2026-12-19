@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const sonjaAWDS: COProperties = {
@@ -8,8 +9,8 @@ export const sonjaAWDS: COProperties = {
 			"Units have 1 additional vision range (during FOW), their stats are hidden to the enemies and have 5% bad luck. Enemy terrain stars are reduced by 1 (for a minimum of 0).",
 		hooks: {
 			// terrain stars handled in calculateDamage
-			maxBadLuck: () => 5,
-			vision: (value) => value + 1,
+			maxBadLuck: () => ok(5),
+			// vision handled in unit class
 		},
 	},
 	powers: {
@@ -19,7 +20,7 @@ export const sonjaAWDS: COProperties = {
 				"Units gain +1 additional vision range (for a total of +2), and all woods and reefs inside vision range are revealed. Enemy terrain stars are reduced by 2 instead.",
 			stars: 3,
 			hooks: {
-				vision: (value) => value + 2,
+				// vision handled in unit class
 			},
 		},
 		superCOPower: {
@@ -28,7 +29,7 @@ export const sonjaAWDS: COProperties = {
 				"Units gain +1 additional vision range (for a total of +2), and all woods and reefs inside vision range are revealed. Enemy terrain stars are reduced by 3 instead. Units attack first when being attacked.",
 			stars: 5,
 			hooks: {
-				vision: (value) => value + 2,
+				// vision handled in unit class
 			},
 		},
 	},

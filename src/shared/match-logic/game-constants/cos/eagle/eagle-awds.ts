@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const eagleAWDS: COProperties = {
@@ -11,12 +12,14 @@ export const eagleAWDS: COProperties = {
 			attack({ attacker }) {
 				switch (attacker.properties.facility) {
 					case "airport": {
-						return 120;
+						return ok(120);
 					}
 					case "port": {
-						return 90;
+						return ok(90);
 					}
 				}
+
+				return ok();
 			},
 		},
 	},
@@ -32,21 +35,25 @@ export const eagleAWDS: COProperties = {
 					.filter((unit) => !unit.isInfantryOrMech())) {
 					nonInfantryOrMech.data.isReady = true;
 				}
+
+				return ok();
 			},
 			hooks: {
 				// after applying passive power boost, firepower is going to be just as the description says
 				attack({ attacker }) {
 					switch (attacker.properties.facility) {
 						case "airport": {
-							return 60;
+							return ok(60);
 						}
 						case "port": {
-							return 45;
+							return ok(45);
 						}
 						default: {
-							return 50;
+							return ok(50);
 						}
 					}
+
+					return ok();
 				},
 			},
 		},
@@ -58,6 +65,8 @@ export const eagleAWDS: COProperties = {
 				for (const infantryOrMech of player.getUnits().filter((unit) => !unit.isInfantryOrMech())) {
 					infantryOrMech.data.isReady = true;
 				}
+
+				return ok();
 			},
 		},
 	},

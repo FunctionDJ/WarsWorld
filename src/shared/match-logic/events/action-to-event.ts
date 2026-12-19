@@ -1,7 +1,8 @@
-import { InvalidStateError } from "shared/errors";
+import { ok, type Result } from "neverthrow";
 import type { MainEventsWithoutSubEvents, SubEvent } from "shared/events";
 import type { MainAction, MoveAction } from "shared/schemas/action";
 import type { MatchWrapper } from "shared/wrappers/match";
+import { invalidStateError, type WWError } from "../logic-errors";
 import { attackActionToEvent } from "./handlers/attack/attack-action-to-event";
 import { buildActionToEvent } from "./handlers/build";
 import { coPowerActionToEvent } from "./handlers/co-power";
@@ -17,7 +18,7 @@ import { unloadWaitActionToEvent } from "./handlers/unload/unload-wait";
 export const validateMainActionAndToEvent = (
 	match: MatchWrapper,
 	action: MainAction,
-): MainEventsWithoutSubEvents => {
+): Result<MainEventsWithoutSubEvents, WWError> => {
 	switch (action.type) {
 		case "build": {
 			return buildActionToEvent(match, action);
@@ -40,7 +41,7 @@ export const validateMainActionAndToEvent = (
 		default: {
 			/** this would only run for bad data from DB because of zod when validating user data */
 			// eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-			throw new InvalidStateError(`Can't handle action type ${(action as MainAction).type}`);
+			return invalidStateError(`Can't handle action type ${(action as MainAction).type}`);
 		}
 	}
 };
@@ -48,7 +49,7 @@ export const validateMainActionAndToEvent = (
 export const validateSubActionAndToEvent = (
 	match: MatchWrapper,
 	{ subAction, path }: MoveAction,
-): SubEvent => {
+): Result<SubEvent, WWError> => {
 	const unitPosition = path.at("last");
 
 	switch (subAction.type) {
@@ -75,7 +76,7 @@ export const validateSubActionAndToEvent = (
 			return launchMissileActionToEvent(match, subAction, unitPosition);
 		}
 		case "wait": {
-			return { type: "wait" };
+			return ok({ type: "wait" });
 		}
 	}
 };

@@ -1,5 +1,10 @@
-import { DispatchableError } from "shared/errors";
+import { ok, type Result } from "neverthrow";
 import type { BuildEvent } from "shared/events";
+import {
+	illegalActionError,
+	type HooksStateError,
+	type TileOutOfBoundsStateError,
+} from "shared/match-logic/logic-errors";
 import type { BuildAction } from "shared/schemas/action";
 import type { UnitData } from "shared/schemas/unit-schemas";
 import type { MatchWrapper } from "shared/wrappers/match";
@@ -11,11 +16,11 @@ export const buildActionToEvent: MainActionToEvent<BuildAction> = (match, action
 	const player = match.getCurrentTurnPlayer();
 
 	if (match.rules.bannedUnitTypes.includes(action.unitType)) {
-		throw new DispatchableError("Trying to build a banned unit type");
+		return illegalActionError("Trying to build a banned unit type");
 	}
 
 	if (match.rules.labUnitTypes.includes(action.unitType) && !player.hasLab()) {
-		throw new DispatchableError(
+		return illegalActionError(
 			"Trying to build a unit type that requires a lab, but no lab is owned",
 		);
 	}
@@ -23,38 +28,39 @@ export const buildActionToEvent: MainActionToEvent<BuildAction> = (match, action
 	// TODO discuss how we handle "existing unit types" for each version
 
 	if (player.getUnits().length >= match.rules.unitCapPerPlayer) {
-		throw new DispatchableError("Unit cap alreaedy reached");
+		return illegalActionError("Unit cap already reached");
 	}
 
 	const { cost, facility } = unitPropertiesMap[action.unitType];
-	const modifiedCost = player.getHook("buildCost")?.(cost, match);
-	const effectiveCost = modifiedCost ?? cost;
+	const effectiveCost = player.getHooks()?.buildCost?.(cost, match) ?? cost;
 
 	if (effectiveCost > player.data.funds) {
-		throw new DispatchableError("You don't have enough funds to build this unit");
+		return illegalActionError("You don't have enough funds to build this unit");
 	}
 
 	if (match.getUnit(action.position, "dont-throw") !== undefined) {
-		throw new DispatchableError("Can't build where there's a unit already");
+		return illegalActionError("Can't build where there's a unit already");
 	}
 
-	const tile = match.getTile(action.position);
-	player.ownsOrThrow(tile);
+	return match
+		.getTile(action.position)
+		.andThen((tile) => player.withOwned(tile))
+		.andThen((tile) => {
+			const hachiScopLandUnit =
+				facility === "base" &&
+				player.data.coId.name === "hachi" &&
+				player.data.COPowerState === "super-co-power";
 
-	const hachiScopLandUnit =
-		facility === "base" &&
-		player.data.coId.name === "hachi" &&
-		player.data.COPowerState === "super-co-power";
+			if (tile.type !== facility && (!hachiScopLandUnit || tile.type !== "city")) {
+				return illegalActionError("You can't build this unit in this facility");
+			}
 
-	if (tile.type !== facility && (!hachiScopLandUnit || tile.type !== "city")) {
-		throw new DispatchableError("You can't build this unit in this facility");
-	}
-
-	return {
-		type: "build",
-		unitType: action.unitType,
-		position: action.position,
-	};
+			return ok({
+				type: "build" as const,
+				unitType: action.unitType,
+				position: action.position,
+			});
+		});
 };
 
 const createUnitFromBuildEvent = (playerSlot: PlayerSlot, event: BuildEvent): UnitData => {
@@ -147,9 +153,14 @@ const createUnitFromBuildEvent = (playerSlot: PlayerSlot, event: BuildEvent): Un
 	}
 };
 
-export const applyBuildEvent = (match: MatchWrapper, event: BuildEvent): void => {
+export const applyBuildEvent = (
+	match: MatchWrapper,
+	event: BuildEvent,
+): Result<void, TileOutOfBoundsStateError | HooksStateError> => {
 	const player = match.getCurrentTurnPlayer();
 
 	player.data.funds -= unitPropertiesMap[event.unitType].cost;
-	player.addUnwrappedUnit(createUnitFromBuildEvent(player.data.slot, event));
+	return player
+		.addUnwrappedUnit(createUnitFromBuildEvent(player.data.slot, event))
+		.map(() => void 0);
 };

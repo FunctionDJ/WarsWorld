@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const sashaAWDS: COProperties = {
@@ -29,6 +30,8 @@ export const sashaAWDS: COProperties = {
 						enemy.data.powerMeter - powerMeterDecrease * enemy.getMaxPowerMeter(),
 					);
 				}
+
+				return ok();
 			},
 		},
 		superCOPower: {

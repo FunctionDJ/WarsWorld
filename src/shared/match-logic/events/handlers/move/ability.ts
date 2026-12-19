@@ -1,5 +1,16 @@
-import { DispatchableError, InvalidStateError } from "shared/errors";
+import { ok, Result } from "neverthrow";
 import type { AbilityEvent } from "shared/events";
+import {
+	illegalActionError,
+	invalidStateError,
+	type TileOutOfBoundsStateError,
+	type WWError,
+} from "shared/match-logic/logic-errors";
+import {
+	tileWithHP,
+	tileWithPlayerSlot,
+	type TileHasNoHPStateError,
+} from "shared/match-logic/tile-assertions";
 import type { AbilityAction } from "shared/schemas/action";
 import type { MatchWrapper } from "shared/wrappers/match";
 import type { Unit } from "shared/wrappers/unit";
@@ -9,82 +20,89 @@ import type { ApplySubEvent, SubActionToEvent } from "../../handler-types";
 // the unusedSilo must be removed from the changeable/positionedTiles from the match after use
 // and i don't know yet how the game's supposed to handle that the below tile becomes a usedSilo afterwards.
 
-function willCaptureTile(unit: Unit): boolean {
-	const tile = unit.getTile();
+const willCaptureTile = (
+	unit: Unit,
+): Result<boolean, TileHasNoHPStateError | TileOutOfBoundsStateError> =>
+	unit
+		.getTile()
+		.andThen(tileWithHP)
+		.map((tile) => {
+			if (unit.player.data.coId.name === "sami") {
+				if (unit.player.data.COPowerState === "super-co-power") {
+					return true;
+				}
 
-	if (!("hp" in tile)) {
-		throw new InvalidStateError("Tile doesn't have HP");
-	}
+				return tile.hp - Math.floor(unit.getVisualHP() * 1.5) <= 0;
+			}
 
-	if (unit.player.data.coId.name === "sami") {
-		if (unit.player.data.COPowerState === "super-co-power") {
-			return true;
-		}
+			return tile.hp - unit.getVisualHP() <= 0;
+		});
 
-		return tile.hp - Math.floor(unit.getVisualHP() * 1.5) <= 0;
-	}
+function infantryOrMechAbilityToEvent(
+	match: MatchWrapper,
+	unit: Unit,
+): Result<AbilityEvent, WWError> {
+	// TODO previously, this code checked if unit.player.owns(capturingTile) and if so, threw a "can't be captured" error
+	// but it's removed. previous comment says that it's because at this point the tile is already captured (owned by unit.player)
 
-	return tile.hp - unit.getVisualHP() <= 0;
-}
+	return unit
+		.getTile()
+		.andThen(tileWithPlayerSlot)
+		.andThen((capturingTile) =>
+			willCaptureTile(unit).map((willCapture) => ({ capturingTile, willCapture })),
+		)
+		.map(({ willCapture, capturingTile }) => {
+			const basicEvent: AbilityEvent = {
+				type: "ability",
+			};
 
-function infantryOrMechAbilityToEvent(match: MatchWrapper, unit: Unit): AbilityEvent {
-	const capturingTile = unit.getTile();
+			// Will not capture property
+			if (!willCapture) {
+				return basicEvent;
+			}
 
-	// TODO: bugs out, tile is already captured when this triggers so it always believes property cannot be captured
-	if (!("playerSlot" in capturingTile) /* || unit.player.owns(capturingTile) */) {
-		throw new DispatchableError("This tile can not be captured");
-	}
+			const currentPlayerPropertiesBeforeCapture = match.changeableTiles.filter((tile) =>
+				unit.player.owns(tile),
+			);
 
-	const basicEvent: AbilityEvent = {
-		type: "ability",
-	};
+			if (currentPlayerPropertiesBeforeCapture.length + 1 >= match.rules.captureLimit) {
+				return {
+					...basicEvent,
+					eliminationReason: "property-goal-reached",
+				};
+			}
 
-	// Will not capture property
-	if (!willCaptureTile(unit)) {
-		return basicEvent;
-	}
+			const previousOwner = match.getPlayerBySlot(capturingTile.playerSlot, "dont-throw");
 
-	const currentPlayerPropertiesBeforeCapture = match.changeableTiles.filter((tile) =>
-		unit.player.owns(tile),
-	);
+			if (previousOwner === undefined) {
+				return basicEvent; // should only happen when capturing tiles owned by neutral (slot = -1)
+			}
 
-	if (currentPlayerPropertiesBeforeCapture.length + 1 >= match.rules.captureLimit) {
-		return {
-			...basicEvent,
-			eliminationReason: "property-goal-reached",
-		};
-	}
+			const previousOwnerPropertiesBeforeCapture = match.changeableTiles.filter((tile) =>
+				previousOwner.owns(tile),
+			);
 
-	const previousOwner = match.getPlayerBySlot(capturingTile.playerSlot, "dont-throw");
+			const previousOwnerHasNoHQ = !previousOwnerPropertiesBeforeCapture.some(
+				(tile) => tile.type === "hq",
+			);
 
-	if (previousOwner === undefined) {
-		return basicEvent; // should only happen when capturing tiles owned by neutral (slot = -1)
-	}
+			const previousOwnerLabs = previousOwnerPropertiesBeforeCapture.filter(
+				(tile) => tile.type === "lab",
+			);
 
-	const previousOwnerPropertiesBeforeCapture = match.changeableTiles.filter((tile) =>
-		previousOwner.owns(tile),
-	);
+			const previousOwnerIsEliminated =
+				capturingTile.type === "hq" ||
+				(previousOwnerHasNoHQ && capturingTile.type === "lab" && previousOwnerLabs.length <= 1);
 
-	const previousOwnerHasNoHQ = !previousOwnerPropertiesBeforeCapture.some(
-		(tile) => tile.type === "hq",
-	);
+			if (previousOwnerIsEliminated) {
+				return {
+					...basicEvent,
+					eliminationReason: "hq-or-labs-captured",
+				};
+			}
 
-	const previousOwnerLabs = previousOwnerPropertiesBeforeCapture.filter(
-		(tile) => tile.type === "lab",
-	);
-
-	const previousOwnerIsEliminated =
-		capturingTile.type === "hq" ||
-		(previousOwnerHasNoHQ && capturingTile.type === "lab" && previousOwnerLabs.length <= 1);
-
-	if (previousOwnerIsEliminated) {
-		return {
-			...basicEvent,
-			eliminationReason: "hq-or-labs-captured",
-		};
-	}
-
-	return basicEvent;
+			return basicEvent;
+		});
 }
 
 /* TODO transfer property ownership on HQ capture */
@@ -97,55 +115,59 @@ export const abilityActionToEvent: SubActionToEvent<AbilityAction> = (
 ) => {
 	const player = match.getCurrentTurnPlayer();
 	const unit = match.getUnit(fromPosition);
-	player.ownsOrThrow(unit);
 
-	if (unit.isInfantryOrMech()) {
-		return infantryOrMechAbilityToEvent(match, unit);
-	}
-
-	switch (unit.data.type) {
-		case "apc":
-		case "blackBomb":
-		case "stealth":
-		case "sub": {
-			break;
+	return player.withOwned(unit).andThen(() => {
+		if (unit.isInfantryOrMech()) {
+			return infantryOrMechAbilityToEvent(match, unit);
 		}
-		default: {
-			throw new DispatchableError("This unit does not have an ability");
-		}
-	}
 
-	return action;
+		switch (unit.data.type) {
+			case "apc":
+			case "blackBomb":
+			case "stealth":
+			case "sub": {
+				break;
+			}
+			default: {
+				return illegalActionError("This unit does not have an ability");
+			}
+		}
+
+		return ok(action);
+	});
 };
 
-const eliminatePlayerByCapture = (match: MatchWrapper, capturingUnit: Unit): void => {
-	const capturedTile = capturingUnit.getTile();
+const eliminatePlayerByCapture = (capturingUnit: Unit): Result<void, WWError> =>
+	capturingUnit
+		.getTile()
+		.andThen(tileWithPlayerSlot)
+		.map((tile) => capturingUnit.player.match.getPlayerBySlot(tile.playerSlot))
+		.andThrough((playerToEliminate) =>
+			Result.combine(playerToEliminate.getUnits().map((unit) => unit.remove())),
+		)
+		.andTee((playerToEliminate) => {
+			const newOwnerSlot = capturingUnit.data.playerSlot;
 
-	if (!("playerSlot" in capturedTile)) {
-		throw new InvalidStateError("Tile is not capturable");
-	}
+			for (const changeableTile of capturingUnit.player.match.changeableTiles) {
+				if ("playerSlot" in changeableTile && playerToEliminate.owns(changeableTile)) {
+					changeableTile.playerSlot = newOwnerSlot;
+				}
+			}
 
-	const playerToEliminate = match.getPlayerBySlot(capturedTile.playerSlot);
-	const newOwnerSlot = capturingUnit.data.playerSlot;
+			playerToEliminate.data.status = "captured";
+		})
+		.andThen((playerToEliminate) =>
+			playerToEliminate.getNextAlivePlayer().map((nextAlivePlayer) => {
+				if (
+					capturingUnit.player.match.playerToRemoveWeatherEffect?.data.id ===
+					playerToEliminate.data.id
+				) {
+					capturingUnit.player.match.playerToRemoveWeatherEffect = nextAlivePlayer;
+				}
 
-	for (const changeableTile of match.changeableTiles) {
-		if ("playerSlot" in changeableTile && playerToEliminate.owns(changeableTile)) {
-			changeableTile.playerSlot = newOwnerSlot;
-		}
-	}
-
-	for (const unit of playerToEliminate.getUnits()) {
-		unit.remove();
-	}
-
-	playerToEliminate.data.status = "captured";
-
-	if (match.playerToRemoveWeatherEffect?.data.id === playerToEliminate.data.id) {
-		match.playerToRemoveWeatherEffect = playerToEliminate.getNextAlivePlayer();
-	}
-
-	// TODO what happens with olaf snow and other CO powers?
-};
+				// TODO what happens with olaf snow and other CO powers?
+			}),
+		);
 
 export const applyAbilityEvent: ApplySubEvent<AbilityEvent> = (match, event, fromPosition) => {
 	const unit = match.getUnit(fromPosition);
@@ -156,68 +178,63 @@ export const applyAbilityEvent: ApplySubEvent<AbilityEvent> = (match, event, fro
 			// capture tile
 
 			if (event.eliminationReason === "hq-or-labs-captured") {
-				eliminatePlayerByCapture(match, unit);
-				break;
+				return eliminatePlayerByCapture(unit);
 			}
 
 			// [missing-implementation] capture is not processed for sonja opponents
 
 			if (unit.data.hp === "sonja-hidden") {
-				break;
+				return ok();
 			}
 
-			const tile = unit.getTile();
+			return unit
+				.getTile()
+				.andThen(tileWithHP)
+				.andThen((tile) => {
+					// TODO: For some reason, if the unit completes the capture, this function will run twice, therefore, this check is necessary to stop that
+					if (!("playerSlot" in tile) || unit.player.owns(tile)) {
+						tile.hp = 20;
+						return ok();
+					}
 
-			if (!("hp" in tile)) {
-				throw new InvalidStateError("Tile doesn't have HP");
-			}
+					let captureComplete: boolean;
 
-			// TODO: For some reason, if the unit completes the capture, this function will run twice, therefore, this check is necessary to stop that
-			if (!("playerSlot" in tile) || unit.player.owns(tile)) {
-				tile.hp = 20;
-				break;
-			}
+					if (unit.player.data.coId.name === "sami") {
+						if (unit.player.data.COPowerState === "super-co-power") {
+							captureComplete = true; // insta capture
+						} else {
+							// capture at 1.5x rate, rounded down
+							tile.hp -= Math.floor(unit.getVisualHP() * 1.5);
+							captureComplete = tile.hp <= 0;
+						}
+					} else {
+						tile.hp -= unit.getVisualHP();
+						captureComplete = tile.hp <= 0;
+					}
 
-			let captureComplete: boolean;
+					if (!captureComplete) {
+						return ok();
+					}
 
-			if (unit.player.data.coId.name === "sami") {
-				if (unit.player.data.COPowerState === "super-co-power") {
-					captureComplete = true; // insta capture
-				} else {
-					// capture at 1.5x rate, rounded down
-					tile.hp -= Math.floor(unit.getVisualHP() * 1.5);
-					captureComplete = tile.hp <= 0;
-				}
-			} else {
-				tile.hp -= unit.getVisualHP();
-				captureComplete = tile.hp <= 0;
-			}
+					return tileWithPlayerSlot(tile).map((tileWithSlot) => {
+						// finished capturing
+						tileWithSlot.hp = 20;
 
-			if (captureComplete) {
-				// finished capturing
-				tile.hp = 20;
+						match
+							.getPlayerBySlot(tileWithSlot.playerSlot)
+							.team.vision?.removeOwnedProperty(unit.data.position);
 
-				if (!("playerSlot" in tile)) {
-					throw new Error(
-						`Could not capture tile at ${JSON.stringify(
-							unit.data.position,
-						)}: no playerSlot property! (Not changeable tile?)`,
-					);
-				}
-
-				match.getPlayerBySlot(tile.playerSlot).team.vision?.removeOwnedProperty(unit.data.position);
-				tile.playerSlot = unit.data.playerSlot;
-				unit.player.team.vision?.addOwnedProperty(unit.data.position);
-			}
-
-			break;
+						tileWithSlot.playerSlot = unit.data.playerSlot;
+						unit.player.team.vision?.addOwnedProperty(unit.data.position);
+					});
+				});
 		}
 		case "apc": {
 			for (const neighbour of unit.getNeighbouringUnits().filter((u) => unit.player.owns(u))) {
 				neighbour.resupply();
 			}
 
-			break;
+			return ok();
 		}
 		case "blackBomb": {
 			match.damageUntil1HPInRadius({
@@ -225,14 +242,15 @@ export const applyAbilityEvent: ApplySubEvent<AbilityEvent> = (match, event, fro
 				visualHpAmount: 5,
 				epicenter: unit.data.position,
 			});
-			unit.remove();
-			break;
+			return unit.remove();
 		}
 		case "stealth":
 		case "sub": {
 			// toggle hide
 			unit.data.hiddenByAbility = !unit.data.hiddenByAbility;
-			break;
+			return ok();
 		}
 	}
+
+	return invalidStateError("This unit does not have an ability");
 };

@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 import { andyAW1 } from "./andy-aw1";
 
@@ -14,10 +15,12 @@ export const andyAW2: COProperties = {
 				for (const unit of player.getUnits()) {
 					unit.heal(5);
 				}
+
+				return ok();
 			},
 			hooks: {
-				movementPoints: (value) => value + 1,
-				attack: () => 120,
+				movementPoints: (value) => ok(value + 1),
+				attack: () => ok(120),
 			},
 		},
 	},

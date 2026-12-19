@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 import { samiAW2 } from "./sami-aw2";
 
@@ -10,12 +11,14 @@ export const samiAWDS: COProperties = {
 		hooks: {
 			attack: ({ attacker }) => {
 				if (attacker.isInfantryOrMech()) {
-					return 120;
+					return ok(120);
 				}
 
 				if (!attacker.isIndirect()) {
-					return 90;
+					return ok(90);
 				}
+
+				return ok();
 			},
 		},
 	},
@@ -28,17 +31,21 @@ export const samiAWDS: COProperties = {
 			hooks: {
 				movementPoints: (points, unit) => {
 					if (unit.isInfantryOrMech()) {
-						return points + 1;
+						return ok(points + 1);
 					}
+
+					return ok();
 				},
 				attack: ({ attacker }) => {
 					if (attacker.isInfantryOrMech()) {
-						return 140;
+						return ok(140);
 					}
 
 					if (!attacker.isIndirect()) {
-						return 90;
+						return ok(90);
 					}
+
+					return ok();
 				},
 			},
 		},
@@ -50,17 +57,21 @@ export const samiAWDS: COProperties = {
 			hooks: {
 				movementPoints: (points, unit) => {
 					if (unit.isInfantryOrMech()) {
-						return points + 2;
+						return ok(points + 2);
 					}
+
+					return ok();
 				},
 				attack: ({ attacker }) => {
 					if (attacker.isInfantryOrMech()) {
-						return 180;
+						return ok(180);
 					}
 
 					if (!attacker.isIndirect()) {
-						return 90;
+						return ok(90);
 					}
+
+					return ok();
 				},
 			},
 		},

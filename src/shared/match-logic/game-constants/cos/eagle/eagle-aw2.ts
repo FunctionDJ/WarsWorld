@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const eagleAW2: COProperties = {
@@ -10,17 +11,21 @@ export const eagleAW2: COProperties = {
 			attack({ attacker }) {
 				switch (attacker.properties.facility) {
 					case "airport": {
-						return 115;
+						return ok(115);
 					}
 					case "port": {
-						return 70;
+						return ok(70);
 					}
 				}
+
+				return ok();
 			},
 			defense({ attacker }) {
 				if (attacker.properties.facility === "airport") {
-					return 110;
+					return ok(110);
 				}
+
+				return ok();
 			},
 		},
 	},
@@ -32,13 +37,17 @@ export const eagleAW2: COProperties = {
 			hooks: {
 				attack({ attacker }) {
 					if (attacker.properties.facility === "airport") {
-						return 130;
+						return ok(130);
 					}
+
+					return ok();
 				},
 				defense({ attacker }) {
 					if (attacker.properties.facility === "airport") {
-						return 120;
+						return ok(120);
 					}
+
+					return ok();
 				},
 			},
 		},
@@ -51,17 +60,23 @@ export const eagleAW2: COProperties = {
 				for (const playerUnit of player.getUnits().filter((unit) => !unit.isInfantryOrMech())) {
 					playerUnit.data.isReady = true;
 				}
+
+				return ok();
 			},
 			hooks: {
 				attack({ attacker }) {
 					if (attacker.properties.facility === "airport") {
-						return 130;
+						return ok(130);
 					}
+
+					return ok();
 				},
 				defense({ attacker }) {
 					if (attacker.properties.facility === "airport") {
-						return 120;
+						return ok(120);
 					}
+
+					return ok();
 				},
 			},
 		},

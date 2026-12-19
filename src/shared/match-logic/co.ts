@@ -1,3 +1,4 @@
+import type { Result } from "neverthrow";
 import type { CO, COID } from "shared/schemas/co";
 import type { GameVersion } from "shared/schemas/game-version";
 import type { Position } from "shared/schemas/position";
@@ -61,6 +62,7 @@ import { sonjaAWDS } from "./game-constants/cos/sonja/sonja-awds";
 import { sturmAW1Versus } from "./game-constants/cos/sturm/sturm-aw1-versus";
 import { sturmAW2 } from "./game-constants/cos/sturm/sturm-aw2";
 import { vonBoltAWDS } from "./game-constants/cos/von-bolt/von-bolt-awds";
+import type { IllegalActionError, InvalidStateError } from "./logic-errors";
 
 export type COPowerState = "no-power" | "co-power" | "super-co-power";
 
@@ -68,7 +70,10 @@ interface COPower {
 	name: string;
 	description: string;
 	stars: number; // Stars are 9k value for AW2 and AWDS, 10k value for AW1
-	instantEffect?: (player: PlayerInMatchWrapper, positions?: readonly Position[]) => void;
+	instantEffect?: (
+		player: PlayerInMatchWrapper,
+		positions?: readonly Position[],
+	) => Result<void, InvalidStateError | IllegalActionError>;
 	calculatePositions?: (player: RO<PlayerInMatchWrapper>) => readonly Position[];
 	hooks?: Partial<Hooks>;
 }

@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 import { getTerrainDefenseStars } from "../../terrain-properties";
 import { lashAW2 } from "./lash-aw2";
@@ -9,10 +10,11 @@ export const lashAWDS: COProperties = {
 		description: "Units gain 5% firepower per terrain star (air units don't get terrain stars).",
 		hooks: {
 			attack({ attacker }) {
-				if (attacker.properties.facility !== "airport") {
-					const terrainStars = getTerrainDefenseStars(attacker.getTile().type);
-					return 100 + 5 * terrainStars;
+				if (attacker.properties.facility === "airport") {
+					return ok();
 				}
+
+				return attacker.getTile().map((tile) => 100 + 5 * getTerrainDefenseStars(tile.type));
 			},
 		},
 	},
@@ -24,18 +26,21 @@ export const lashAWDS: COProperties = {
 			description:
 				"Terrain stars are doubled, and all terrain movement cost is reduced to 1 (doesn't apply in snow).",
 			hooks: {
-				terrainStars: (v) => v * 2,
+				terrainStars: (v) => ok(v * 2),
 				movementCost: (_value, unit) => {
 					if (unit.player.match.getCurrentWeather() !== "snow") {
-						return 1;
+						return ok(1);
 					}
+
+					return ok();
 				},
 				// needs a "redefinition" because bonus terrain stars is calculated after the firepower bonuses
 				attack({ attacker }) {
-					if (attacker.properties.facility !== "airport") {
-						const terrainStars = getTerrainDefenseStars(attacker.getTile().type);
-						return 100 + 10 * terrainStars;
+					if (attacker.properties.facility === "airport") {
+						return ok();
 					}
+
+					return attacker.getTile().map((tile) => 100 + 10 * getTerrainDefenseStars(tile.type));
 				},
 			},
 		},

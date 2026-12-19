@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const hawkeAW2: COProperties = {
@@ -6,7 +7,7 @@ export const hawkeAW2: COProperties = {
 	dayToDay: {
 		description: "Units have +10% firepower.",
 		hooks: {
-			attack: () => 110,
+			attack: () => ok(110),
 		},
 	},
 	powers: {
@@ -23,6 +24,8 @@ export const hawkeAW2: COProperties = {
 				for (const unit of player.team.getEnemyUnits()) {
 					unit.damageUntil1HP(1);
 				}
+
+				return ok();
 			},
 		},
 		superCOPower: {
@@ -37,6 +40,8 @@ export const hawkeAW2: COProperties = {
 				for (const unit of player.team.getEnemyUnits()) {
 					unit.damageUntil1HP(2);
 				}
+
+				return ok();
 			},
 		},
 	},

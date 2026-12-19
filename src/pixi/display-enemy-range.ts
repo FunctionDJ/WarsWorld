@@ -6,43 +6,43 @@ import { createTilesContainer } from "./interactive-tile-functions";
 import { getAccessibleNodes, getAttackableTiles } from "./show-pathing";
 
 export function displayEnemyRange(
-  match: MatchWrapper,
-  unitClicked: Unit,
-  unitRangeShowRef: RefObject<"attack" | "vision" | "movement">,
+	match: MatchWrapper,
+	unitClicked: Unit,
+	unitRangeShowRef: RefObject<"attack" | "vision" | "movement">,
 ) {
-  if (unitRangeShowRef.current === "movement") {
-    const passablePositions = getAccessibleNodes(match, unitClicked);
-    const displayedPassableTiles = createTilesContainer(
-      Array.from(passablePositions.keys()),
-      "#43d9e4",
-      999,
-      "highlightedTiles",
-    );
-    unitRangeShowRef.current = "attack";
+	if (unitRangeShowRef.current === "movement") {
+		const passablePositions = getAccessibleNodes(match, unitClicked)._unsafeUnwrap();
+		const displayedPassableTiles = createTilesContainer(
+			Array.from(passablePositions.keys()),
+			"#43d9e4",
+			999,
+			"highlightedTiles",
+		);
+		unitRangeShowRef.current = "attack";
 
-    return displayedPassableTiles;
-  } else if (unitRangeShowRef.current === "attack") {
-    const attackablePositions = getAttackableTiles(match, unitClicked);
-    const displayedPassableTiles = createTilesContainer(
-      attackablePositions,
-      "#be1919",
-      999,
-      "highlightedTiles",
-    );
+		return displayedPassableTiles;
+	} else if (unitRangeShowRef.current === "attack") {
+		const attackablePositions = getAttackableTiles(match, unitClicked)._unsafeUnwrap();
+		const displayedPassableTiles = createTilesContainer(
+			attackablePositions,
+			"#be1919",
+			999,
+			"highlightedTiles",
+		);
 
-    if (match.leagueType === "fog") {
-      unitRangeShowRef.current = "vision";
-    } else {
-      unitRangeShowRef.current = "movement";
-    }
+		if (match.leagueType === "fog") {
+			unitRangeShowRef.current = "vision";
+		} else {
+			unitRangeShowRef.current = "movement";
+		}
 
-    return displayedPassableTiles;
-  }
+		return displayedPassableTiles;
+	}
 
-  // [missing-implementation] Show vision
-  /*else if (unitRangeShowRef.current === "vision" && match.leagueType === "fog") {
+	// [missing-implementation] Show vision
+	/*else if (unitRangeShowRef.current === "vision" && match.leagueType === "fog") {
     
     unitRangeShowRef.current = "movement";
   }*/
-  return new Container();
+	return new Container();
 }

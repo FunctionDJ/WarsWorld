@@ -1,10 +1,15 @@
 import type { LeagueType, Match, MatchStatus, Player, WWMap } from "generated/browser";
+import { ok, type Result } from "neverthrow";
 import { arrayAtOrThrow } from "shared/array-utilities";
-import { InvalidStateError } from "shared/errors";
+import { InvalidStateError as InvalidStateErrorAlt } from "shared/errors";
+import {
+	tileOutOfBoundsStateError,
+	type TileOutOfBoundsStateError,
+} from "shared/match-logic/logic-errors";
 import type { MatchRules } from "shared/schemas/match-rules";
 import type { PlayerSlot } from "shared/schemas/player-slot";
 import type { Position } from "shared/schemas/position";
-import type { PositionedTile, Tile } from "shared/schemas/tile";
+import type { AxisConnections, PositionedTile, Tile } from "shared/schemas/tile";
 import type { UnitData } from "shared/schemas/unit-schemas";
 import type { Weather } from "shared/schemas/weather";
 import { createNeutralPlayerInMatch, type PlayerInMatch } from "shared/server-match-state";
@@ -54,6 +59,7 @@ export class MatchWrapper {
 	public leagueType: LeagueType = "standard";
 	public turn = 0;
 
+	/** @throws {InvalidStateError} */
 	constructor(
 		public readonly id: Match["id"],
 		public readonly rules: MatchRules,
@@ -62,11 +68,13 @@ export class MatchWrapper {
 		units: readonly UnitData[],
 	) {
 		if (rules.teamMapping.length === 0) {
-			throw new InvalidStateError("rules.teamMapping must have at least one team");
+			// eslint-disable-next-line no-restricted-syntax
+			throw new InvalidStateErrorAlt("rules.teamMapping must have at least one team");
 		}
 
 		if (map.tiles.length === 0) {
-			throw new InvalidStateError("map must have at least one tile row");
+			// eslint-disable-next-line no-restricted-syntax
+			throw new InvalidStateErrorAlt("map must have at least one tile row");
 		}
 
 		this.map = new MapWrapper(map);
@@ -101,35 +109,36 @@ export class MatchWrapper {
 		return this.currentWeather;
 	}
 
-	getTile(position: Position): Tile {
-		this.map.throwIfOutOfBounds(position);
+	getTile(position: Position): Result<Tile, TileOutOfBoundsStateError> {
+		return this.map
+			.withInBounds(position)
+			.mapErr(() => tileOutOfBoundsStateError().error)
+			.andThen(() => {
+				const foundChangeableTile = this.changeableTiles.find((t) => position.isSame(t.position));
 
-		const foundChangeableTile = this.changeableTiles.find((t) => position.isSame(t.position));
+				if (foundChangeableTile !== undefined) {
+					const isBrokenPipeSeam =
+						foundChangeableTile.type === "pipeSeam" && foundChangeableTile.hp === 0;
 
-		if (foundChangeableTile !== undefined) {
-			const isBrokenPipeSeam = "hp" in foundChangeableTile && foundChangeableTile.hp < 1;
+					if (isBrokenPipeSeam) {
+						return this.map.withTile(position).map((tile): Tile => {
+							const axis: AxisConnections =
+								"variant" in tile && tile.variant === "top-bottom" ? "top-bottom" : "right-left";
 
-			if (isBrokenPipeSeam) {
-				const tile = this.getTile(position);
+							return {
+								type: "plain",
+								variant: `broken-pipe-${axis}`,
+							};
+						});
+					}
 
-				if (!("variant" in tile)) {
-					throw new InvalidStateError(
-						"This should never happen since all pipe seam tiles should have variants",
-					);
+					return ok(foundChangeableTile);
 				}
 
-				return {
-					type: "plain",
-					variant: `broken-pipe-${tile.variant === "top-bottom" ? "top-bottom" : "right-left"}`,
-				};
-			}
-
-			return foundChangeableTile;
-		}
-
-		// [improvement] `match.getTile` will be called very often. map data is a candidate for
-		// the same ArrayBuffer / IntArray optimization like exists for vision.
-		return this.map.getTile(position);
+				// [improvement] `match.getTile` will be called very often. map data is a candidate for
+				// the same ArrayBuffer / IntArray optimization like exists for vision.
+				return this.map.withTile(position);
+			});
 	}
 
 	getCurrentTurnPlayer(): PlayerInMatchWrapper {

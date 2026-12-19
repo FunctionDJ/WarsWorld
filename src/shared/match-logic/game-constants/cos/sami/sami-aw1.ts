@@ -1,3 +1,4 @@
+import { ok } from "neverthrow";
 import type { COProperties } from "../../../co";
 
 export const samiAW1: COProperties = {
@@ -10,22 +11,28 @@ export const samiAW1: COProperties = {
 			// capturing handled in ability event
 			movementPoints: (points, unit) => {
 				if (unit.isTransport()) {
-					return points + 1;
+					return ok(points + 1);
 				}
+
+				return ok();
 			},
 			attack: ({ attacker }) => {
 				if (attacker.isInfantryOrMech()) {
-					return 120;
+					return ok(120);
 				}
 
 				if (!attacker.isIndirect()) {
-					return 90;
+					return ok(90);
 				}
+
+				return ok();
 			},
 			defense: ({ attacker }) => {
 				if (attacker.isInfantryOrMech()) {
-					return 110;
+					return ok(110);
 				}
+
+				return ok();
 			},
 		},
 	},
@@ -38,31 +45,39 @@ export const samiAW1: COProperties = {
 			hooks: {
 				movementPoints: (points, unit) => {
 					if (unit.isTransport()) {
-						return points + 1;
+						return ok(points + 1);
 					}
 
 					if (unit.isInfantryOrMech()) {
-						return points + 1;
+						return ok(points + 1);
 					}
+
+					return ok();
 				},
 				movementCost: (_value, unit) => {
 					if (unit.isInfantryOrMech()) {
-						return 1;
+						return ok(1);
 					}
+
+					return ok();
 				},
 				attack: ({ attacker }) => {
 					if (attacker.isInfantryOrMech()) {
-						return 140;
+						return ok(140);
 					}
 
 					if (!attacker.isIndirect()) {
-						return 90;
+						return ok(90);
 					}
+
+					return ok();
 				},
 				defense: ({ attacker }) => {
 					if (attacker.isInfantryOrMech()) {
-						return 120;
+						return ok(120);
 					}
+
+					return ok();
 				},
 			},
 		},

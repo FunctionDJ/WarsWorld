@@ -3,6 +3,7 @@ import { playerSlotForPropertiesSchema } from "./player-slot";
 import { positionSchema } from "./position";
 
 const axisConnectionsSchema = z.enum(["right-left", "top-bottom"]);
+export type AxisConnections = z.infer<typeof axisConnectionsSchema>;
 
 /** tile HP works only in ""whole numbers"" unlike the underworks of unit HP */
 const tileHPSchema = z.number().int().min(1).max(20);
